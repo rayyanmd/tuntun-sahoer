@@ -1,6 +1,6 @@
 # Tuntun Sahoer
 
-**Smart Assistance Hazard Offline Edge Recognition**: a wearable aid for blind users built on an AI-Thinker ESP32-CAM. It beeps for obstacles, fast-approaching objects and drop-offs (ultrasonic). It also speaks in Indonesian when the camera classifies the view as a person (*orang*), stairs going up (*tangga naik*) or stairs going down (*tangga turun*). Everything runs offline on the board.
+**Smart Assistance Hazard Offline Edge Recognition**: a wearable aid for blind users built on an AI-Thinker ESP32-CAM. It beeps for obstacles, fast-approaching objects and drop-offs (ultrasonic). It also speaks in Indonesian when the camera classifies the view as a person (*orang*). Everything runs offline on the board.
 
 > **Safety:** This is an extra aid, not a replacement for a cane or guide. Test it with real users before anyone relies on it.
 
