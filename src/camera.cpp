@@ -43,6 +43,14 @@ bool cameraBegin() {
     Serial.printf("camera init failed: 0x%x\n", err);
     return false;
   }
+  // Improve indoor/backlit visibility for OV2640 so faces/people stay clear in dim rooms.
+  if (sensor_t* s = esp_camera_sensor_get()) {
+    s->set_brightness(s, 1);
+    s->set_ae_level(s, 1);
+    s->set_aec2(s, 1);
+    s->set_gain_ctrl(s, 1);
+    s->set_exposure_ctrl(s, 1);
+  }
   gReady = true;
   return true;
 }

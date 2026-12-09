@@ -201,6 +201,59 @@ void test_close_obstacle_is_never_learned_as_floor() {
   TEST_ASSERT_FLOAT_WITHIN(0.01f, 2.0f, s.floorM);
 }
 
+void test_forward_mode_no_false_dropoff_and_wide_obstacle() {
+  HazardConfig cfg{};
+  cfg.forwardMode = true;
+  cfg.obstacleM = 1.8f;
+  HazardDetector det(cfg);
+  uint32_t t = 0;
+  // Ready quickly even when facing open space (no echo)
+  HazardStatus s = feed(det, -1.0f, 900, t);
+  TEST_ASSERT_TRUE(s.baselineReady);
+  TEST_ASSERT_EQUAL(Hazard::None, s.hazard);
+  TEST_ASSERT_FALSE(s.dropOffEvent);
+  // Far wall (3.0 m) is clear, not a drop-off
+  s = feed(det, 3.0f, 400, t);
+  TEST_ASSERT_EQUAL(Hazard::None, s.hazard);
+  TEST_ASSERT_FALSE(s.dropOffEvent);
+  // Object at 1.6 m triggers Obstacle (inside 1.8 m range)
+  s = feed(det, 1.6f, 200, t);
+  TEST_ASSERT_EQUAL(Hazard::Obstacle, s.hazard);
+  // Open hallway (>4 m -> no-echo) after seeing valid echo must NOT flag sensorFailed
+  s = feed(det, -1.0f, 12000, t);
+  TEST_ASSERT_EQUAL(Hazard::None, s.hazard);
+  TEST_ASSERT_FALSE(s.sensorFailed);
+}
+
+void test_forward_mode_disconnected_sensor_fails() {
+  HazardConfig cfg{};
+  cfg.forwardMode = true;
+  HazardDetector det(cfg);
+  uint32_t t = 0;
+  HazardStatus s = feed(det, -1.0f, 10200, t);
+  TEST_ASSERT_TRUE(s.sensorFailed);
+}
+
+void test_dropoff_cooldown_and_hysteresis_prevent_spam() {
+  HazardConfig cfg{};
+  cfg.dropCooldownMs = 4000;
+  HazardDetector det(cfg);
+  uint32_t t = 0;
+  feed(det, 2.0f, 2100, t);  // learn 2.0 m floor
+  // First real drop-off fires once
+  std::vector<HazardStatus> run = feedAll(det, 2.6f, 400, t);
+  int events = 0;
+  for (const HazardStatus& r : run) events += r.dropOffEvent ? 1 : 0;
+  TEST_ASSERT_EQUAL_INT(1, events);
+  // Chatter right at boundary (2.22 m <-> 2.30 m) inside cooldown must NOT re-trigger
+  for (int i = 0; i < 10; i++) {
+    HazardStatus a = det.update(2.22f, t); t += kStep;
+    HazardStatus b = det.update(2.30f, t); t += kStep;
+    TEST_ASSERT_FALSE(a.dropOffEvent);
+    TEST_ASSERT_FALSE(b.dropOffEvent);
+  }
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_not_ready_before_window);
@@ -221,5 +274,8 @@ int main() {
   RUN_TEST(test_echo_conversion);
   RUN_TEST(test_relearns_floor_after_bad_boot_baseline);
   RUN_TEST(test_close_obstacle_is_never_learned_as_floor);
+  RUN_TEST(test_forward_mode_no_false_dropoff_and_wide_obstacle);
+  RUN_TEST(test_forward_mode_disconnected_sensor_fails);
+  RUN_TEST(test_dropoff_cooldown_and_hysteresis_prevent_spam);
   return UNITY_END();
 }

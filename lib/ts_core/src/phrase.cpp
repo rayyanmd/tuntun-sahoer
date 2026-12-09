@@ -11,7 +11,7 @@ const char* const kDigits[10] = {"n0", "n1", "n2", "n3", "n4", "n5", "n6", "n7",
 }  // namespace
 
 const char* const kAllClips[] = {
-    "orang", "tangga", "naik", "turun", "awas", "turunan", "tidak_ada",
+    "orang", "tangga", "naik", "turun", "awas", "turunan", "awas_halangan", "tidak_ada",
     "n0", "n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8", "n9",
     "koma", "meter", "jarak_tidak_terbaca", "sensor_error", "siap",
 };
@@ -25,6 +25,7 @@ Phrase announcePhrase(Label label) {
   Phrase p;
   switch (label) {
     case Label::Human: p.add("orang"); break;
+    case Label::Obstacle: p.add("awas_halangan"); break;
     case Label::StairsUp: p.add("tangga"); p.add("naik"); break;
     case Label::StairsDown: p.add("tangga"); p.add("turun"); break;
     default: break;  // Clear: nothing to say

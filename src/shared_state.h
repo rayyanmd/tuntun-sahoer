@@ -11,3 +11,5 @@ extern std::atomic<bool> g_baselineReady;
 extern std::atomic<bool> g_sensorFailed;
 extern std::atomic<uint32_t> g_loopMaxMs;    // max ultrasonic cycle over the last second
 extern std::atomic<uint32_t> g_buttonMs;     // millis() of the last accepted button press, 0 = never
+extern std::atomic<bool> g_personSeen;       // latest camera inference detected "orang" >= ANNOUNCE_MIN_CONF
+extern std::atomic<uint32_t> g_personSeenMs; // millis() when "orang" was last seen

@@ -132,7 +132,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const HZ = {none:'Clear', obstacle:'Obstacle', dropoff:'Drop-off', fast:'Fast object'};
   const PLAY = {idle:'Nothing', camera:'Announcement', priority:'Message', obstacle:'Obstacle beep', dropoff:'Drop-off warning', fast:'Fast beeps'};
-  const LBL = {human:'Human', stairs_up:'Stairs up', stairs_down:'Stairs down', clear:'Clear'};
+  const LBL = {human:'Human', obstacle:'Obstacle', stairs_up:'Stairs up', stairs_down:'Stairs down', clear:'Clear'};
   const MAX_M = 4, HISTORY_MS = 10000, OBSTACLE_M = 1.5, BAND_M = 0.25;
   let last = null, history = [], inflight = false, offline = false;
 
@@ -235,7 +235,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
     const ul = $('dets');
     if (!s.model) { ul.innerHTML = '<li class="empty">No model installed yet</li>'; }
     else {
-      const order = ['human', 'stairs_up', 'stairs_down', 'clear'];
+      const order = ['human', 'obstacle', 'stairs_up', 'stairs_down', 'clear'];
       const by = Object.fromEntries(s.dets.map(d => [d.label, d.conf]));
       const best = s.dets.length ? s.dets.reduce((a, b) => b.conf > a.conf ? b : a).label : null;
       ul.replaceChildren(...order.map(k => {

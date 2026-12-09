@@ -1,5 +1,5 @@
-// Used until the Edge Impulse Arduino library is dropped into lib/.
-#if !__has_include(<tuntun-sahoer_inferencing.h>)
+// Used until an Edge Impulse or TFLite Micro model is present.
+#if !__has_include(<tuntun-sahoer_inferencing.h>) && !__has_include("vision_model_data.h")
 
 #include <Arduino.h>
 

@@ -20,6 +20,7 @@ CLIPS=(
   "turun|turun"
   "awas|awas"
   "turunan|turunan"
+  "awas_halangan|awas, ada halangan"
   "tidak_ada|tidak ada apa-apa"
   "n0|nol"
   "n1|satu"

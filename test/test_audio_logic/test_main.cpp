@@ -128,6 +128,63 @@ void test_sched_sensor_error_repeat() {
   TEST_ASSERT_EQUAL(AlertAction::SensorError, a.update(st(Hazard::None, -1.0f, false, true), 60000));
 }
 
+void test_sched_obstacle_voice_cadence() {
+  AlertConfig cfg{};
+  cfg.obstacleVoiceRepeatMs = 3500;
+  AlertScheduler a(cfg);
+  TEST_ASSERT_EQUAL(AlertAction::ObstacleVoice, a.update(st(Hazard::Obstacle, 1.0f), 1000));
+  TEST_ASSERT_EQUAL(AlertAction::None, a.update(st(Hazard::Obstacle, 0.9f), 2000));
+  TEST_ASSERT_EQUAL(AlertAction::None, a.update(st(Hazard::Obstacle, 0.9f), 4499));
+  TEST_ASSERT_EQUAL(AlertAction::ObstacleVoice, a.update(st(Hazard::Obstacle, 0.9f), 4500));
+}
+
+void test_sched_obstacle_voice_and_progressive_beeps() {
+  AlertConfig cfg{};
+  cfg.obstacleVoiceRepeatMs = 5000;
+  cfg.obstacleBeepMaxM = 2.0f;
+  cfg.obstacleBeepMaxMs = 900;
+  cfg.obstacleVoiceMaxM = 1.5f;
+  cfg.obstacleVoiceQuietMs = 2100;
+  AlertScheduler a(cfg);
+  // At 1.9 m (between 1.5 and 2.0 m): slow beep (~853 ms), no voice yet
+  TEST_ASSERT_EQUAL(AlertAction::ObstacleBeep, a.update(st(Hazard::Obstacle, 1.9f), 1000));
+  TEST_ASSERT_EQUAL(AlertAction::None, a.update(st(Hazard::Obstacle, 1.9f), 1500));
+  TEST_ASSERT_EQUAL(AlertAction::ObstacleBeep, a.update(st(Hazard::Obstacle, 1.9f), 1900));
+  // Moves closer to 1.0 m (<= 1.5 m): triggers "awas, ada halangan" voice once, quiet during clip
+  TEST_ASSERT_EQUAL(AlertAction::ObstacleVoice, a.update(st(Hazard::Obstacle, 1.0f), 2000));
+  TEST_ASSERT_EQUAL(AlertAction::None, a.update(st(Hazard::Obstacle, 0.5f), 3000));
+  // After 2100 ms voice finishes, rapid proximity beeps resume at 0.3 m (100 ms interval)
+  TEST_ASSERT_EQUAL(AlertAction::ObstacleBeep, a.update(st(Hazard::Obstacle, 0.3f), 4120));
+  TEST_ASSERT_EQUAL(AlertAction::ObstacleBeep, a.update(st(Hazard::Obstacle, 0.3f), 4240));
+  // After 5000 ms cooldown, voice repeats
+  TEST_ASSERT_EQUAL(AlertAction::ObstacleVoice, a.update(st(Hazard::Obstacle, 1.0f), 7000));
+}
+
+void test_sched_obstacle_voice_once_until_clear() {
+  AlertConfig cfg{};
+  cfg.obstacleVoiceRepeatMs = 3000;
+  cfg.obstacleBeepMaxM = 2.0f;
+  cfg.obstacleBeepMaxMs = 900;
+  cfg.obstacleVoiceMaxM = 1.2f;
+  cfg.obstacleVoiceQuietMs = 2000;
+  cfg.obstacleVoiceOnce = true;
+  cfg.obstacleVoiceRearmM = 1.6f;
+  AlertScheduler a(cfg);
+  // 1.8 m: slow beep only, no speech
+  TEST_ASSERT_EQUAL(AlertAction::ObstacleBeep, a.update(st(Hazard::Obstacle, 1.8f), 1000));
+  // 1.1 m (<= 1.2 m): speaks ONCE
+  TEST_ASSERT_EQUAL(AlertAction::ObstacleVoice, a.update(st(Hazard::Obstacle, 1.1f), 2000));
+  // Staying <= 1.2 m even after 10 seconds: NEVER repeats speech, only progressive beeps!
+  TEST_ASSERT_EQUAL(AlertAction::ObstacleBeep, a.update(st(Hazard::Obstacle, 0.4f), 4200));
+  TEST_ASSERT_EQUAL(AlertAction::ObstacleBeep, a.update(st(Hazard::Obstacle, 0.4f), 12000));
+  // Moving back only to 1.4 m (inside hysteresis <= 1.6 m) does NOT re-arm speech
+  a.update(st(Hazard::Obstacle, 1.4f), 13000);
+  TEST_ASSERT_NOT_EQUAL(AlertAction::ObstacleVoice, a.update(st(Hazard::Obstacle, 1.0f), 15000));
+  // Clearing past 1.6 m (e.g. 2.5 m) re-arms speech for the NEXT object
+  a.update(st(Hazard::None, 2.5f), 16000);
+  TEST_ASSERT_EQUAL(AlertAction::ObstacleVoice, a.update(st(Hazard::Obstacle, 1.0f), 17000));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_wav_basic);
@@ -140,5 +197,8 @@ int main() {
   RUN_TEST(test_sched_fast_cadence);
   RUN_TEST(test_sched_dropoff_once);
   RUN_TEST(test_sched_sensor_error_repeat);
+  RUN_TEST(test_sched_obstacle_voice_cadence);
+  RUN_TEST(test_sched_obstacle_voice_and_progressive_beeps);
+  RUN_TEST(test_sched_obstacle_voice_once_until_clear);
   return UNITY_END();
 }

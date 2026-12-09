@@ -53,6 +53,9 @@ void ultrasonicTask(void*) {
   ts::HazardDetector detector(kHazardCfg);
   ts::AlertScheduler scheduler(kAlertCfg);
   bool saidReady = false;
+  uint32_t readySpokenMs = 0;
+  bool waitingPersonUpgrade = false;
+  uint32_t obstacleSpeechMs = 0;
   uint32_t lastLog = 0;
   uint32_t lastCycle = millis();
   uint32_t loopMax = 0;
@@ -97,21 +100,48 @@ void ultrasonicTask(void*) {
 
     if (!saidReady && s.baselineReady) {
       saidReady = true;
+      readySpokenMs = now;
       ts::Phrase p = ts::singleClip("siap");
       audioRequest(ts::PlayKind::PrioritySpeech, &p);
-      Serial.printf("floor baseline %.2f m\n", s.floorM);
+      Serial.printf("ready (mode=%s, floor=%.2f m)\n", kHazardCfg.forwardMode ? "forward" : "floor-tilt", s.floorM);
     }
 
-    switch (scheduler.update(s, now)) {
-      case ts::AlertAction::ObstacleBeep: audioRequest(ts::PlayKind::ObstacleBeep); break;
-      case ts::AlertAction::FastBeep: audioRequest(ts::PlayKind::FastBeep); break;
-      case ts::AlertAction::DropOffSeq: audioRequest(ts::PlayKind::DropOffSeq); break;
-      case ts::AlertAction::SensorError: {
-        ts::Phrase p = ts::singleClip("sensor_error");
-        audioRequest(ts::PlayKind::PrioritySpeech, &p);
-        break;
+    // Let "siap" finish playing after boot before hazard alerts can preempt it.
+    if (saidReady && now - readySpokenMs >= 1200) {
+      switch (scheduler.update(s, now)) {
+        case ts::AlertAction::ObstacleBeep: audioRequest(ts::PlayKind::ObstacleBeep); break;
+        case ts::AlertAction::ObstacleVoice: {
+          // Identify object once at <= OBSTACLE_VOICE_DIST_M: "orang" if camera freshly sees a person,
+          // otherwise "awas, ada halangan" (with one-time upgrade if camera confirms "orang" right after).
+          bool isPerson = g_personSeen.load() && (now - g_personSeenMs.load() < PERSON_FRESH_MS);
+          ts::Phrase p = ts::singleClip(isPerson ? "orang" : "awas_halangan");
+          audioRequest(ts::PlayKind::ObstacleBeep, &p);
+          waitingPersonUpgrade = !isPerson;
+          obstacleSpeechMs = now;
+          break;
+        }
+        case ts::AlertAction::FastBeep: audioRequest(ts::PlayKind::FastBeep); break;
+        case ts::AlertAction::DropOffSeq: audioRequest(ts::PlayKind::DropOffSeq); break;
+        case ts::AlertAction::SensorError: {
+          ts::Phrase p = ts::singleClip("sensor_error");
+          audioRequest(ts::PlayKind::PrioritySpeech, &p);
+          break;
+        }
+        case ts::AlertAction::None: break;
       }
-      case ts::AlertAction::None: break;
+
+      // If "awas, ada halangan" fired just before a fresh camera frame confirmed "orang" at <= 1.2 m,
+      // allow one single follow-up "orang" announcement (never repeats until path clears > 1.6 m).
+      if (waitingPersonUpgrade) {
+        if (s.distanceM < 0.0f || s.distanceM > OBSTACLE_VOICE_REARM_M || now - obstacleSpeechMs > 3200) {
+          waitingPersonUpgrade = false;
+        } else if (now - obstacleSpeechMs >= 1900 && g_personSeen.load() &&
+                   g_personSeenMs.load() >= obstacleSpeechMs) {
+          waitingPersonUpgrade = false;
+          ts::Phrase p = ts::singleClip("orang");
+          audioRequest(ts::PlayKind::ObstacleBeep, &p);
+        }
+      }
     }
 
     if (now - lastLog >= ULTRASONIC_LOG_MS) {

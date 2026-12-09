@@ -57,7 +57,7 @@ void test_distance_clamps() {
 }
 
 void test_all_outputs_in_clip_list() {
-  TEST_ASSERT_EQUAL_UINT32(22, kAllClipsCount);
+  TEST_ASSERT_EQUAL_UINT32(23, kAllClipsCount);
   for (int l = 0; l < (int)Label::Count; l++) {
     Detection d{(Label)l, 0.9f};
     assertAllKnown(announcePhrase((Label)l));
@@ -69,7 +69,7 @@ void test_all_outputs_in_clip_list() {
     appendDistance(p, i / 10.0f);
     assertAllKnown(p);
   }
-  const char* fixed[] = {"siap", "sensor_error", "awas", "turunan"};
+  const char* fixed[] = {"siap", "sensor_error", "awas", "turunan", "awas_halangan"};
   for (const char* c : fixed) TEST_ASSERT_TRUE_MESSAGE(inClipList(c), c);
 }
 

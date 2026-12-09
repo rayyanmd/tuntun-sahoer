@@ -7,7 +7,7 @@ namespace ts {
 
 // Image classification classes. Declaration order is the announcement priority
 // (stairs going down is the most dangerous). Clear is never announced.
-enum class Label : uint8_t { StairsDown, StairsUp, Human, Clear, Count };
+enum class Label : uint8_t { StairsDown, StairsUp, Human, Obstacle, Clear, Count };
 
 struct Detection {
   Label label;

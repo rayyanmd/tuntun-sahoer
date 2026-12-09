@@ -111,18 +111,51 @@ HazardStatus HazardDetector::update(float rawM, uint32_t nowMs) {
     }
   } else {
     noEcho_ = false;
+    everSawEcho_ = true;
   }
   uint32_t noEchoMs = noEcho_ ? nowMs - noEchoSince_ : 0;
 
   float d = filter(rawM);
   float v = speed(d, nowMs);
 
+  if (cfg_.forwardMode) {
+    if (!ready_ && nowMs - startMs_ >= cfg_.forwardReadyMs) {
+      floor_ = cfg_.defaultFloorM;
+      ready_ = true;
+    }
+    bool fast = d >= 0 && d < cfg_.fastMaxM && v > cfg_.fastSpeedMps;
+    bool obstacle = d >= 0 && d < cfg_.obstacleM;
+
+    HazardStatus s{};
+    s.hazard = fast ? Hazard::Fast : obstacle ? Hazard::Obstacle : Hazard::None;
+    s.distanceM = d;
+    s.speedMps = v;
+    s.dropOffEvent = false;
+    // In forward mode, open hallways (>4 m) legitimately yield no-echo.
+    // Only report sensorFailed if the sensor has NEVER returned an echo since boot.
+    s.sensorFailed = !everSawEcho_ && noEcho_ && noEchoMs >= cfg_.sensorFailMs;
+    s.baselineReady = ready_;
+    s.floorM = cfg_.defaultFloorM;
+    return s;
+  }
+
   if (!ready_) learn(rawM, nowMs);
   if (ready_) relearn(d, nowMs);
   float floorM = ready_ ? floor_ : cfg_.defaultFloorM;
 
+  bool farReading = ready_ && d >= 0 && d > floorM + cfg_.bandM;
+  if (farReading) {
+    if (!farActive_) {
+      farActive_ = true;
+      farSince_ = nowMs;
+    }
+  } else {
+    farActive_ = false;
+  }
+  uint32_t farMs = farActive_ ? nowMs - farSince_ : 0;
+
   bool fast = d >= 0 && d < cfg_.fastMaxM && v > cfg_.fastSpeedMps;
-  bool drop = ready_ && ((d >= 0 && d > floorM + cfg_.bandM) ||
+  bool drop = ready_ && ((farActive_ && farMs >= cfg_.dropConfirmMs) ||
                          (d < 0 && noEcho_ && noEchoMs >= cfg_.dropNoEchoMs));
   bool obstacle = d >= 0 && d < floorM - cfg_.bandM && d < cfg_.obstacleM;
 
@@ -132,11 +165,16 @@ HazardStatus HazardDetector::update(float rawM, uint32_t nowMs) {
   s.speedMps = v;
 
   bool inBand = d >= 0 && fabsf(d - floorM) <= cfg_.bandM;
-  if (s.hazard == Hazard::DropOff && dropArmed_) {
+  float rearmBand = cfg_.bandM > cfg_.dropHysteresisM ? cfg_.bandM - cfg_.dropHysteresisM : cfg_.bandM;
+  bool inRearmBand = d >= 0 && fabsf(d - floorM) <= rearmBand;
+  bool cooldownOk = !hadDropEvent_ || (nowMs - lastDropEventMs_ >= cfg_.dropCooldownMs);
+  if (s.hazard == Hazard::DropOff && dropArmed_ && cooldownOk) {
     s.dropOffEvent = true;
     dropArmed_ = false;
+    hadDropEvent_ = true;
+    lastDropEventMs_ = nowMs;
   }
-  if (inBand) dropArmed_ = true;
+  if (inRearmBand) dropArmed_ = true;
 
   if (ready_ && s.hazard == Hazard::None && inBand) {
     floor_ += cfg_.trackAlpha * (d - floor_);
@@ -151,9 +189,15 @@ HazardStatus HazardDetector::update(float rawM, uint32_t nowMs) {
 
 float echoUsToMeters(uint32_t us) { return us == 0 ? -1.0f : us * 0.000343f / 2.0f; }
 
+uint32_t obstacleBeepIntervalMs(float distanceM, float maxDistM, uint32_t maxIntervalMs) {
+  float hi = maxDistM > 0.35f ? maxDistM : 1.5f;
+  uint32_t maxMs = maxIntervalMs > 100 ? maxIntervalMs : 600;
+  float d = distanceM < 0.3f ? 0.3f : distanceM > hi ? hi : distanceM;
+  return (uint32_t)lroundf(100.0f + (d - 0.3f) / (hi - 0.3f) * (float)(maxMs - 100));
+}
+
 uint32_t obstacleBeepIntervalMs(float distanceM) {
-  float d = distanceM < 0.3f ? 0.3f : distanceM > 1.5f ? 1.5f : distanceM;
-  return (uint32_t)lroundf(100.0f + (d - 0.3f) / 1.2f * 500.0f);
+  return obstacleBeepIntervalMs(distanceM, 1.5f, 600);
 }
 
 }  // namespace ts

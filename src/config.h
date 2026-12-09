@@ -41,18 +41,47 @@
 #define BEEP_MISSING_CLIP_MS 120
 
 // ---- Ultrasonic ----
-// Mount the sensor chest-high, tilted 35-40 degrees DOWN so the floor reads ~2 m ahead.
+// 1 = HC-SR04 mounted straight forward (detects objects/obstacles up to OBSTACLE_DIST_M,
+//     no false "awas, turunan" on open space).
+// 0 = HC-SR04 tilted 35-40 degrees DOWN to watch the floor and drop-offs.
+#define SENSOR_MOUNT_FORWARD 1
+#define OBSTACLE_DIST_M 2.0f           // detect objects up to 2.0 m ahead (slow beep at 2 m -> fast beep at 0.3 m)
+#define OBSTACLE_BEEP_MAX_MS 900       // slow beep interval at 2.0 m (scales down to 100 ms at <= 0.3 m)
+#define OBSTACLE_VOICE_DIST_M 1.2f     // speak object ID once when entering <= 1.2 m ("orang" or "awas, ada halangan")
+#define OBSTACLE_VOICE_REARM_M 1.6f    // path must clear past 1.6 m before voice speaks again (no repeat spam)
+#define OBSTACLE_VOICE_REPEAT_MS 3000  // minimum cooldown between separate approach voice announcements
+#define OBSTACLE_VOICE_QUIET_MS 2000   // pause proximity beeps while voice clip finishes playing
+#define PERSON_FRESH_MS 2500           // how long a camera "orang" detection counts as fresh for <= 1.2 m speech
+#define DROPOFF_COOLDOWN_MS 4000       // minimum gap between drop-off alerts in floor-tilt mode
 #define ULTRASONIC_PERIOD_MS 40
 #define ECHO_TIMEOUT_US 25000  // ~4 m
 #define SENSOR_ERROR_REPEAT_MS 60000
 #define ULTRASONIC_LOG_MS 500
-// Thresholds: obstacle 1.5 m, fast 2.5 m/s within 2 m, floor band +/-0.25 m, see hazard.h defaults.
-inline const ts::HazardConfig kHazardCfg{};
-inline const ts::AlertConfig kAlertCfg{BEEP_FAST_REPEAT_MS, SENSOR_ERROR_REPEAT_MS};
+
+inline ts::HazardConfig makeHazardCfg() {
+  ts::HazardConfig cfg{};
+  cfg.obstacleM = OBSTACLE_DIST_M;
+  cfg.dropCooldownMs = DROPOFF_COOLDOWN_MS;
+  cfg.forwardMode = (SENSOR_MOUNT_FORWARD != 0);
+  return cfg;
+}
+inline const ts::HazardConfig kHazardCfg = makeHazardCfg();
+inline const ts::AlertConfig kAlertCfg{
+    BEEP_FAST_REPEAT_MS,
+    SENSOR_ERROR_REPEAT_MS,
+    OBSTACLE_VOICE_REPEAT_MS,
+    OBSTACLE_DIST_M,
+    OBSTACLE_BEEP_MAX_MS,
+    OBSTACLE_VOICE_DIST_M,
+    OBSTACLE_VOICE_QUIET_MS,
+    true,  // obstacleVoiceOnce: speak only once per approach, then progressive beeps only
+    OBSTACLE_VOICE_REARM_M,
+};
 
 // ---- Vision / button ----
-#define ANNOUNCE_MIN_CONF 0.7f
-#define ANNOUNCE_FRAMES 3
-#define ANNOUNCE_COOLDOWN_MS 5000
-#define FORCE_SCAN_MIN_CONF 0.5f
+#define ANNOUNCE_MIN_CONF 0.60f
+#define ANNOUNCE_INSTANT_CONF 0.72f
+#define ANNOUNCE_FRAMES 2
+#define ANNOUNCE_COOLDOWN_MS 3500
+#define FORCE_SCAN_MIN_CONF 0.58f
 #define BUTTON_LOCKOUT_MS 400

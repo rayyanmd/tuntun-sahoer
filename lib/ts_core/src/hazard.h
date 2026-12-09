@@ -10,6 +10,9 @@ struct HazardConfig {
   float fastMaxM = 2.0f;       // fast object only counts inside this distance
   float bandM = 0.25f;         // floor band = floor +/- bandM is "normal floor"
   uint32_t dropNoEchoMs = 200; // sustained no-echo that counts as drop-off
+  uint32_t dropConfirmMs = 160;   // sustained far reading before drop-off triggers
+  uint32_t dropCooldownMs = 0;    // minimum gap between drop-off events (ms)
+  float dropHysteresisM = 0.08f;  // margin inside floor band required to re-arm drop-off
   uint32_t baselineWindowMs = 2000;
   uint32_t baselineTimeoutMs = 5000;
   float baselineMinM = 1.0f;   // a learned floor outside [min,max] is rejected (e.g. facing a wall)
@@ -21,6 +24,11 @@ struct HazardConfig {
   // Recovers from a bad boot baseline or a posture/tilt change. Close obstacles are never learned.
   uint32_t relearnMs = 3000;
   uint32_t sensorFailMs = 10000;
+  // Forward-facing sensor mode (HC-SR04 aimed straight ahead, not tilted down at the floor):
+  // disables false drop-off alerts on open space, uses full [0, obstacleM) range for objects,
+  // and only flags sensorFailed if no echo was ever received since boot.
+  bool forwardMode = false;
+  uint32_t forwardReadyMs = 800;
 };
 
 struct HazardStatus {
@@ -65,7 +73,12 @@ class HazardDetector {
 
   bool noEcho_ = false;
   uint32_t noEchoSince_ = 0;
+  bool everSawEcho_ = false;
+  bool farActive_ = false;
+  uint32_t farSince_ = 0;
   bool dropArmed_ = true;
+  bool hadDropEvent_ = false;
+  uint32_t lastDropEventMs_ = 0;
   bool candActive_ = false;
   float cand_ = 0.0f;
   uint32_t candSince_ = 0;
@@ -76,5 +89,7 @@ float echoUsToMeters(uint32_t us);
 
 // Beep interval for the obstacle warning: 100 ms at 0.3 m -> 600 ms at 1.5 m, clamped.
 uint32_t obstacleBeepIntervalMs(float distanceM);
+// Configurable proximity beep interval: 100 ms at 0.3 m -> maxIntervalMs at maxDistM, clamped.
+uint32_t obstacleBeepIntervalMs(float distanceM, float maxDistM, uint32_t maxIntervalMs);
 
 }  // namespace ts

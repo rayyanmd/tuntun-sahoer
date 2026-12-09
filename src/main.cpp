@@ -20,6 +20,8 @@ std::atomic<bool> g_baselineReady{false};
 std::atomic<bool> g_sensorFailed{false};
 std::atomic<uint32_t> g_loopMaxMs{0};
 std::atomic<uint32_t> g_buttonMs{0};
+std::atomic<bool> g_personSeen{false};
+std::atomic<uint32_t> g_personSeenMs{0};
 
 void setup() {
   Serial.begin(115200);               // TX only

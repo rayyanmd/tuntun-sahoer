@@ -141,7 +141,17 @@ void play(const Request& r) {
   if (r.kind == K::CameraSpeech || r.kind == K::PrioritySpeech) rememberPhrase(r.phrase);
   switch (r.kind) {
     case K::ObstacleBeep:
-      tone(BEEP_OBSTACLE_HZ, BEEP_OBSTACLE_MS);
+      if (r.phrase.count > 0) {
+        rememberPhrase(r.phrase);
+        if (!tone(BEEP_OBSTACLE_HZ, BEEP_OBSTACLE_MS)) return;
+        gMissing = false;
+        if (playPhrase(r.phrase) && gMissing) {
+          // Fallback if awas_halangan.wav wasn't uploaded to LittleFS yet
+          tone(BEEP_OBSTACLE_HZ, BEEP_OBSTACLE_MS);
+        }
+      } else {
+        tone(BEEP_OBSTACLE_HZ, BEEP_OBSTACLE_MS);
+      }
       break;
     case K::FastBeep:
       for (int i = 0; i < BEEP_FAST_COUNT; i++) {
@@ -198,8 +208,9 @@ void audioTask(void*) {
     bool next = gHasPending;
     portEXIT_CRITICAL(&gMux);
     if (!next) {
-      silence(16);  // flush tail, avoid a click
-      i2s_zero_dma_buffer(kPort);
+      // Flush all DMA buffers (4 * 16 ms = 64 ms) before zeroing, otherwise short 50-60 ms beeps
+      // and trailing syllables get wiped out of DMA RAM before reaching the speaker.
+      if (silence(80)) i2s_zero_dma_buffer(kPort);
     }
   }
 }
@@ -207,7 +218,11 @@ void audioTask(void*) {
 }  // namespace
 
 bool audioBegin() {
-  gFsOk = LittleFS.begin(false);
+  // Retry LittleFS mount briefly in case power/flash is still settling right after boot.
+  for (int attempt = 0; attempt < 3 && !gFsOk; attempt++) {
+    if (attempt > 0) delay(50);
+    gFsOk = LittleFS.begin(false);
+  }
   if (!gFsOk) Serial.println("LittleFS mount failed: run `pio run -t uploadfs` (beeps still work)");
 
   i2s_config_t cfg = {};
@@ -216,7 +231,7 @@ bool audioBegin() {
   cfg.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT;
   cfg.channel_format = I2S_CHANNEL_FMT_ONLY_LEFT;
   cfg.communication_format = I2S_COMM_FORMAT_STAND_I2S;
-  cfg.dma_buf_count = 8;
+  cfg.dma_buf_count = 4;
   cfg.dma_buf_len = kChunk;
   cfg.use_apll = false;
   cfg.tx_desc_auto_clear = true;
