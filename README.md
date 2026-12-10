@@ -50,7 +50,6 @@ Design docs are in [`docs/superpowers/specs/`](docs/superpowers/specs/).
 
 Full parts notes, resistor colour codes, and assembly tips are in [`tuntun-sahoer.md`](tuntun-sahoer.md). The KiCad schematic is in [`hardware/tuntun-sahoer.kicad_sch`](hardware/tuntun-sahoer.kicad_sch).
 
-![Wiring Diagram](docs/wiring-diagram.png)
 
 ### Parts Summary
 
