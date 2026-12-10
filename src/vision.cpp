@@ -49,7 +49,7 @@ void visionTask(void*) {
     if (fb) {
       // In debug web mode, throttle AI inference so live MJPEG stays smooth (~15-22 FPS),
       // running slightly faster when ultrasonic sees an object approaching <= 1.6 m so
-      // g_personSeen is fresh before the <= 1.2 m speech trigger fires.
+      // g_objectSeen is fresh before the <= 1.2 m speech trigger fires.
       float curDist = g_distanceM.load();
       uint32_t minGap = (curDist >= 0.0f && curDist <= OBSTACLE_VOICE_REARM_M) ? 200 : 450;
       bool doInfer = detectorHasModel() && (force || !TS_DEBUG_WEB || lastInferAt == 0 || (now - lastInferAt >= minGap));
@@ -88,24 +88,33 @@ void visionTask(void*) {
                     found ? ts::labelName(top.label) : (dist >= 0.0f && dist < OBSTACLE_DIST_M ? "obstacle" : "nothing"),
                     found ? top.confidence : 0.0f, dist);
     } else if (ranInfer) {
-      // High-precision person confirmation: require 2 consecutive frames >= ANNOUNCE_MIN_CONF
-      // (or a single very strong frame >= 0.90) so non-person objects never false-trigger "orang".
-      static uint8_t personStreak = 0;
-      float pHuman = 0.0f;
+      // High-precision object confirmation (orang / mobil / motor): the same label must stay
+      // >= ANNOUNCE_MIN_CONF for ANNOUNCE_FRAMES consecutive frames (or one frame >= ANNOUNCE_INSTANT_CONF)
+      // so ordinary objects never false-trigger "awas, ada orang/mobil/motor".
+      static ts::Label streakLabel = ts::Label::Clear;
+      static uint8_t streak = 0;
+      ts::Label best = ts::Label::Clear;
+      float pBest = 0.0f;
       for (size_t i = 0; i < lastN; i++) {
-        if (dets[i].label == ts::Label::Human) {
-          pHuman = dets[i].confidence;
-          break;
+        if (ts::isNamedObject(dets[i].label) && dets[i].confidence > pBest) {
+          best = dets[i].label;
+          pBest = dets[i].confidence;
         }
       }
-      if (pHuman >= ANNOUNCE_MIN_CONF) {
-        if (personStreak < 10) personStreak++;
+      if (pBest >= ANNOUNCE_MIN_CONF) {
+        if (best != streakLabel) {
+          streakLabel = best;
+          streak = 0;
+        }
+        if (streak < 10) streak++;
       } else {
-        personStreak = 0;
+        streakLabel = ts::Label::Clear;
+        streak = 0;
       }
-      bool confirmedPerson = (personStreak >= ANNOUNCE_FRAMES) || (pHuman >= ANNOUNCE_INSTANT_CONF);
-      g_personSeen.store(confirmedPerson);
-      if (confirmedPerson) g_personSeenMs.store(now);
+      bool confirmed = streakLabel != ts::Label::Clear &&
+                       (streak >= ANNOUNCE_FRAMES || pBest >= ANNOUNCE_INSTANT_CONF);
+      g_objectSeen.store((uint8_t)(confirmed ? streakLabel : ts::Label::Clear));
+      if (confirmed) g_objectSeenMs.store(now);
       // Keep AnnounceFilter updated only for non-forward / fallback mode when ultrasonic is absent.
       ts::Detection hit;
       bool say = filter.update(dets, lastN, now, &hit);

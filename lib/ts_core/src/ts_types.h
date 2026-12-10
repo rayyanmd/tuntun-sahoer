@@ -6,8 +6,11 @@
 namespace ts {
 
 // Image classification classes. Declaration order is the announcement priority
-// (stairs going down is the most dangerous). Clear is never announced.
-enum class Label : uint8_t { StairsDown, StairsUp, Human, Obstacle, Clear, Count };
+// (stairs going down is the most dangerous, then vehicles). Clear is never announced.
+enum class Label : uint8_t { StairsDown, StairsUp, Motorcycle, Car, Human, Obstacle, Clear, Count };
+
+// Objects the camera names when the ultrasonic sensor sees something close ("awas, ada <x>").
+inline bool isNamedObject(Label l) { return l == Label::Human || l == Label::Car || l == Label::Motorcycle; }
 
 struct Detection {
   Label label;

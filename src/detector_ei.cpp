@@ -34,7 +34,9 @@ int getData(size_t offset, size_t length, float* out) {
 }
 
 bool labelFromString(const char* s, ts::Label* out) {
-  if (strcmp(s, "human") == 0) *out = ts::Label::Human;
+  if (strcmp(s, "human") == 0 || strcmp(s, "orang") == 0) *out = ts::Label::Human;
+  else if (strcmp(s, "car") == 0 || strcmp(s, "mobil") == 0) *out = ts::Label::Car;
+  else if (strcmp(s, "motorcycle") == 0 || strcmp(s, "motor") == 0) *out = ts::Label::Motorcycle;
   else if (strcmp(s, "stairs_up") == 0) *out = ts::Label::StairsUp;
   else if (strcmp(s, "stairs_down") == 0) *out = ts::Label::StairsDown;
   else if (strcmp(s, "clear") == 0) *out = ts::Label::Clear;

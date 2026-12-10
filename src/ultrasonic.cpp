@@ -111,12 +111,14 @@ void ultrasonicTask(void*) {
       switch (scheduler.update(s, now)) {
         case ts::AlertAction::ObstacleBeep: audioRequest(ts::PlayKind::ObstacleBeep); break;
         case ts::AlertAction::ObstacleVoice: {
-          // Identify object once at <= OBSTACLE_VOICE_DIST_M: "orang" if camera freshly sees a person,
-          // otherwise "awas, ada halangan" (with one-time upgrade if camera confirms "orang" right after).
-          bool isPerson = g_personSeen.load() && (now - g_personSeenMs.load() < PERSON_FRESH_MS);
-          ts::Phrase p = ts::singleClip(isPerson ? "orang" : "awas_halangan");
+          // Identify object once at <= OBSTACLE_VOICE_DIST_M: "awas, ada orang/mobil/motor" if the camera
+          // freshly confirmed one, otherwise "awas, ada halangan" (with a one-time upgrade if the camera
+          // confirms an object right after).
+          ts::Label seen = (ts::Label)g_objectSeen.load();
+          bool named = ts::isNamedObject(seen) && (now - g_objectSeenMs.load() < PERSON_FRESH_MS);
+          ts::Phrase p = named ? ts::announcePhrase(seen) : ts::singleClip("awas_halangan");
           audioRequest(ts::PlayKind::ObstacleBeep, &p);
-          waitingPersonUpgrade = !isPerson;
+          waitingPersonUpgrade = !named;
           obstacleSpeechMs = now;
           break;
         }
@@ -130,15 +132,15 @@ void ultrasonicTask(void*) {
         case ts::AlertAction::None: break;
       }
 
-      // If "awas, ada halangan" fired just before a fresh camera frame confirmed "orang" at <= 1.2 m,
-      // allow one single follow-up "orang" announcement (never repeats until path clears > 1.6 m).
+      // If "awas, ada halangan" fired just before a fresh camera frame confirmed orang/mobil/motor at
+      // <= 1.2 m, allow one single follow-up "awas, ada <x>" (never repeats until path clears > 1.6 m).
       if (waitingPersonUpgrade) {
         if (s.distanceM < 0.0f || s.distanceM > OBSTACLE_VOICE_REARM_M || now - obstacleSpeechMs > 3200) {
           waitingPersonUpgrade = false;
-        } else if (now - obstacleSpeechMs >= 1900 && g_personSeen.load() &&
-                   g_personSeenMs.load() >= obstacleSpeechMs) {
+        } else if (now - obstacleSpeechMs >= 1900 && ts::isNamedObject((ts::Label)g_objectSeen.load()) &&
+                   g_objectSeenMs.load() >= obstacleSpeechMs) {
           waitingPersonUpgrade = false;
-          ts::Phrase p = ts::singleClip("orang");
+          ts::Phrase p = ts::announcePhrase((ts::Label)g_objectSeen.load());
           audioRequest(ts::PlayKind::ObstacleBeep, &p);
         }
       }

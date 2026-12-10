@@ -2,7 +2,7 @@
 
 **Smart Assistance Hazard Offline Edge Recognition** — a wearable assistive aid for blind and low-vision users built on an AI-Thinker ESP32-CAM.
 
-It combines an ultrasonic sensor (for obstacles, fast-approaching objects, and optional drop-offs) with an on-device camera classifier that speaks Indonesian audio cues (*orang*, *awas, ada halangan*, distance readouts, and optional stairs detection). Everything runs **100% offline** on the board.
+It combines an ultrasonic sensor (for obstacles, fast-approaching objects, and optional drop-offs) with an on-device camera classifier that speaks Indonesian audio cues (*awas, ada orang/mobil/motor*, *awas, ada halangan*, distance readouts, and optional stairs detection). Everything runs **100% offline** on the board.
 
 ![Platform](https://img.shields.io/badge/platform-ESP32--CAM-blue)
 ![Framework](https://img.shields.io/badge/framework-Arduino%20%7C%20PlatformIO-orange)
@@ -34,8 +34,8 @@ It combines an ultrasonic sensor (for obstacles, fast-approaching objects, and o
 
 - **Offline edge inference:** Ships with a built-in quantized **TensorFlow Lite Micro (v4)** person classifier (`48×48 RGB int8`, `100.4 KB`) that works out of the box—no external model download required. Optionally supports a 4-class **Edge Impulse** classifier (`human`, `stairs_up`, `stairs_down`, `clear`).
 - **Real-time ultrasonic hazard detection:** Interrupt-timed HC-SR04 readings every `40 ms` for progressive obstacle beeps (up to `2.0 m`), fast-approaching object alarms (`> 2.5 m/s`), and optional drop-off detection.
-- **Indonesian voice feedback:** 23 pre-normalised WAV clips stored in LittleFS, played through a MAX98357 I2S amplifier.
-- **On-demand force scan:** Single push button announces what is ahead plus distance (e.g. *"orang, satu koma dua meter"*).
+- **Indonesian voice feedback:** 26 pre-normalised WAV clips stored in LittleFS, played through a MAX98357 I2S amplifier.
+- **On-demand force scan:** Single push button announces what is ahead plus distance (e.g. *"awas, ada orang, satu koma dua meter"*).
 - **Phone web debugger:** Separate Wi-Fi AP debug build for live camera preview, probability bars, raw ultrasonic logging, and collecting training photos.
 
 **FreeRTOS task split:**
@@ -84,7 +84,7 @@ Configure the mounting mode in [`src/config.h`](src/config.h) via `SENSOR_MOUNT_
 
 1. **Forward mode — default (`SENSOR_MOUNT_FORWARD 1`):**
    - Mount the HC-SR04 **chest-high, facing straight forward**.
-   - Detects obstacles up to `2.0 m` (`OBSTACLE_DIST_M`) with progressive beeps and speaks once when entering `≤ 1.2 m` (*"orang"* or *"awas, ada halangan"*).
+   - Detects obstacles up to `2.0 m` (`OBSTACLE_DIST_M`) with progressive beeps and speaks once when entering `≤ 1.2 m` (*"awas, ada orang/mobil/motor"* or *"awas, ada halangan"*).
    - Disables floor learning and drop-off alarms (prevents false *"awas, turunan"* in open spaces). Ready in `~0.8 s`.
 2. **Floor-tilt mode (`SENSOR_MOUNT_FORWARD 0`):**
    - Mount the HC-SR04 **chest-high, tilted 35–40° downward** (not 15–20° as noted in the early `tuntun-sahoer.md` draft; at 15–20° the floor is 4–5 m away, past the sensor's reliable range).
@@ -99,11 +99,11 @@ Configure the mounting mode in [`src/config.h`](src/config.h) via `SENSOR_MOUNT_
 |---|---|
 | *"siap"* | Ready (`~0.8 s` in forward mode; `~2 s` in floor-tilt mode after floor is learned) |
 | Short beeps, faster when closer | Obstacle within `2.0 m` (`900 ms` interval at `2.0 m` → `100 ms` at `≤ 0.3 m`) |
-| *"orang"* or *"awas, ada halangan"* | Spoken once when an object enters `≤ 1.2 m` (re-arms after path clears `> 1.6 m`) |
+| *"awas, ada orang"* / *"awas, ada mobil"* / *"awas, ada motor"* or *"awas, ada halangan"* | Spoken once when an object enters `≤ 1.2 m` (mobil/motor need a model trained with those classes) (re-arms after path clears `> 1.6 m`) |
 | Rapid high triple beeps | Something approaching faster than `2.5 m/s` within `2.0 m` |
 | Low two-tone + *"awas, turunan"* | Drop-off / stairs going down *(floor-tilt mode only)* |
-| *"tangga turun"* / *"tangga naik"* / *"orang"* | Standalone camera classification *(floor-tilt mode; stairs require Edge Impulse 4-class model)* |
-| Button → *"orang, satu koma dua meter"* | Force scan found a person (`≥ 0.58`) + distance |
+| *"tangga turun"* / *"tangga naik"* / *"awas, ada orang"* | Standalone camera classification *(floor-tilt mode; stairs require Edge Impulse 4-class model)* |
+| Button → *"awas, ada orang, satu koma dua meter"* | Force scan found a person (`≥ 0.58`) + distance |
 | Button → *"awas, ada halangan, satu koma nol meter"* | Force scan found an obstacle `< 2.0 m` (not a person) + distance |
 | Button → *"tidak ada apa-apa, …"* | Force scan found nothing within `2.0 m` |
 | *"sensor jarak bermasalah"* | Ultrasonic sensor failure / no echo for `10 s` (check wiring) |
@@ -239,10 +239,10 @@ Return to normal wearable mode anytime by flashing `pio run -t upload`.
 
 ## Voice Clips
 
-`data/audio/*.wav` contains **23 Indonesian clips** generated with the macOS voice *Damayanti* and loudness-normalised by [`tools/process_voice.py`](tools/process_voice.py):
+`data/audio/*.wav` contains **26 Indonesian clips** generated with the macOS voice *Damayanti* and loudness-normalised by [`tools/process_voice.py`](tools/process_voice.py):
 
 ```bash
-bash tools/make_voice.sh     # regenerate all 23 clips (macOS only)
+bash tools/make_voice.sh     # regenerate all 26 clips (macOS only)
 ```
 
 You can replace any clip with your own recording using the same filename. Required format: **16 kHz, mono, 16-bit PCM WAV**, with the audio data chunk starting within the first `4.5 KB` of the file. Run `pio run -t uploadfs` afterwards.
@@ -258,7 +258,7 @@ All pins and runtime settings live in [`src/config.h`](src/config.h); base hazar
 | `SENSOR_MOUNT_FORWARD` | `1` | `1` = straight forward, `0` = tilted 35–40° down |
 | `ULTRASONIC_PERIOD_MS` | `40 ms` | Ultrasonic measurement interval |
 | `OBSTACLE_DIST_M` | `2.0 m` | Progressive obstacle beep range (`900 ms` → `100 ms` at `≤ 0.3 m`) |
-| `OBSTACLE_VOICE_DIST_M` | `1.2 m` | Speak once (*"orang"* / *"awas, ada halangan"*) on approach |
+| `OBSTACLE_VOICE_DIST_M` | `1.2 m` | Speak once (*"awas, ada orang/mobil/motor"* / *"awas, ada halangan"*) on approach |
 | `OBSTACLE_VOICE_REARM_M` | `1.6 m` | Distance required to re-arm obstacle speech |
 | Fast object (`fastSpeedMps` / `fastMaxM`) | `> 2.5 m/s` within `2.0 m` | Defined in `hazard.h` |
 | Floor band / Drop-off *(floor-tilt mode)* | `floor ± 0.25 m` / `200 ms` no echo | `DROPOFF_COOLDOWN_MS = 4000 ms` |
@@ -298,7 +298,7 @@ src/                 ESP32-CAM firmware:
                        camera, detector_tflm.cpp + vision_model_data.h (built-in TinyML v4),
                        detector_ei.cpp (optional Edge Impulse), detector_stub.cpp,
                        vision + button, debug_web (debug build only)
-data/audio/          23 Indonesian voice clips uploaded to LittleFS
+data/audio/          26 Indonesian voice clips uploaded to LittleFS
 hardware/            KiCad schematic and project files (tuntun-sahoer.kicad_sch)
 docs/                Wiring diagram (PNG/SVG), model pipeline (ID), dataset recap (ID), specs & plans
 test/                Native PlatformIO unit tests (hazard, announce, audio_policy, phrase, telemetry)

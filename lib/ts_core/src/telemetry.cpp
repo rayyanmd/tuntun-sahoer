@@ -35,6 +35,8 @@ const char* b(bool v) { return v ? "true" : "false"; }
 const char* labelName(Label l) {
   switch (l) {
     case Label::Human: return "human";
+    case Label::Car: return "car";
+    case Label::Motorcycle: return "motorcycle";
     case Label::Obstacle: return "obstacle";
     case Label::StairsUp: return "stairs_up";
     case Label::StairsDown: return "stairs_down";

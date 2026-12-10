@@ -47,11 +47,11 @@
 #define SENSOR_MOUNT_FORWARD 1
 #define OBSTACLE_DIST_M 2.0f           // detect objects up to 2.0 m ahead (slow beep at 2 m -> fast beep at 0.3 m)
 #define OBSTACLE_BEEP_MAX_MS 900       // slow beep interval at 2.0 m (scales down to 100 ms at <= 0.3 m)
-#define OBSTACLE_VOICE_DIST_M 1.2f     // speak object ID once when entering <= 1.2 m ("orang" or "awas, ada halangan")
+#define OBSTACLE_VOICE_DIST_M 1.2f     // speak object ID once when entering <= 1.2 m ("awas, ada orang/mobil/motor" or "awas, ada halangan")
 #define OBSTACLE_VOICE_REARM_M 1.6f    // path must clear past 1.6 m before voice speaks again (no repeat spam)
 #define OBSTACLE_VOICE_REPEAT_MS 3000  // minimum cooldown between separate approach voice announcements
 #define OBSTACLE_VOICE_QUIET_MS 2000   // pause proximity beeps while voice clip finishes playing
-#define PERSON_FRESH_MS 2500           // how long a camera "orang" detection counts as fresh for <= 1.2 m speech
+#define PERSON_FRESH_MS 4500           // how long a camera orang/mobil/motor detection counts as fresh (v5 model: ~2 s per frame)
 #define DROPOFF_COOLDOWN_MS 4000       // minimum gap between drop-off alerts in floor-tilt mode
 #define ULTRASONIC_PERIOD_MS 40
 #define ECHO_TIMEOUT_US 25000  // ~4 m

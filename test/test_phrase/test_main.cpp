@@ -27,7 +27,9 @@ static void assertAllKnown(const Phrase& p) {
 }
 
 void test_announce_classes() {
-  assertClips(announcePhrase(Label::Human), {"orang"});
+  assertClips(announcePhrase(Label::Human), {"awas_ada_orang"});
+  assertClips(announcePhrase(Label::Car), {"awas_ada_mobil"});
+  assertClips(announcePhrase(Label::Motorcycle), {"awas_ada_motor"});
   assertClips(announcePhrase(Label::StairsUp), {"tangga", "naik"});
   assertClips(announcePhrase(Label::StairsDown), {"tangga", "turun"});
   assertClips(announcePhrase(Label::Clear), {});
@@ -35,7 +37,7 @@ void test_announce_classes() {
 
 void test_force_scan_with_distance() {
   Detection d{Label::Human, 0.8f};
-  assertClips(forceScanPhrase(&d, 1.2f), {"orang", "n1", "koma", "n2", "meter"});
+  assertClips(forceScanPhrase(&d, 1.2f), {"awas_ada_orang", "n1", "koma", "n2", "meter"});
 }
 
 void test_force_scan_clear_is_nothing() {
@@ -57,7 +59,7 @@ void test_distance_clamps() {
 }
 
 void test_all_outputs_in_clip_list() {
-  TEST_ASSERT_EQUAL_UINT32(23, kAllClipsCount);
+  TEST_ASSERT_EQUAL_UINT32(26, kAllClipsCount);
   for (int l = 0; l < (int)Label::Count; l++) {
     Detection d{(Label)l, 0.9f};
     assertAllKnown(announcePhrase((Label)l));

@@ -12,6 +12,7 @@ const char* const kDigits[10] = {"n0", "n1", "n2", "n3", "n4", "n5", "n6", "n7",
 
 const char* const kAllClips[] = {
     "orang", "tangga", "naik", "turun", "awas", "turunan", "awas_halangan", "tidak_ada",
+    "awas_ada_orang", "awas_ada_mobil", "awas_ada_motor",
     "n0", "n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8", "n9",
     "koma", "meter", "jarak_tidak_terbaca", "sensor_error", "siap",
 };
@@ -24,7 +25,9 @@ void Phrase::add(const char* clip) {
 Phrase announcePhrase(Label label) {
   Phrase p;
   switch (label) {
-    case Label::Human: p.add("orang"); break;
+    case Label::Human: p.add("awas_ada_orang"); break;
+    case Label::Car: p.add("awas_ada_mobil"); break;
+    case Label::Motorcycle: p.add("awas_ada_motor"); break;
     case Label::Obstacle: p.add("awas_halangan"); break;
     case Label::StairsUp: p.add("tangga"); p.add("naik"); break;
     case Label::StairsDown: p.add("tangga"); p.add("turun"); break;

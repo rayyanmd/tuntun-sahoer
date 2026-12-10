@@ -105,6 +105,8 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
     <p class="hint">Point the device the way it is worn, then save the current camera frame under the right class. Files are named for Edge Impulse (e.g. <code>stairs_down.1733…jpg</code>).</p>
     <div class="grid4">
       <button type="button" data-cls="human">Human</button>
+      <button type="button" data-cls="car">Mobil</button>
+      <button type="button" data-cls="motorcycle">Motor</button>
       <button type="button" data-cls="stairs_up">Stairs up</button>
       <button type="button" data-cls="stairs_down">Stairs down</button>
       <button type="button" data-cls="clear">Clear</button>
@@ -132,7 +134,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const HZ = {none:'Clear', obstacle:'Obstacle', dropoff:'Drop-off', fast:'Fast object'};
   const PLAY = {idle:'Nothing', camera:'Announcement', priority:'Message', obstacle:'Obstacle beep', dropoff:'Drop-off warning', fast:'Fast beeps'};
-  const LBL = {human:'Human', obstacle:'Obstacle', stairs_up:'Stairs up', stairs_down:'Stairs down', clear:'Clear'};
+  const LBL = {human:'Human', car:'Mobil', motorcycle:'Motor', obstacle:'Obstacle', stairs_up:'Stairs up', stairs_down:'Stairs down', clear:'Clear'};
   const MAX_M = 4, HISTORY_MS = 10000, OBSTACLE_M = 1.5, BAND_M = 0.25;
   let last = null, history = [], inflight = false, offline = false;
 
@@ -163,9 +165,9 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
     const text = `${LBL[top.label] || top.label} ${top.conf.toFixed(2)}`;
     octx.font = '700 18px system-ui,sans-serif';
     const tw = octx.measureText(text).width + 16;
-    octx.fillStyle = top.label === 'clear' ? css('--none') : top.label === 'human' ? css('--obstacle') : css('--dropoff');
+    octx.fillStyle = top.label === 'clear' ? css('--none') : (top.label === 'human' || top.label === 'car' || top.label === 'motorcycle') ? css('--obstacle') : css('--dropoff');
     octx.fillRect(cx + 8, 8, tw, 30);
-    octx.fillStyle = top.label === 'human' ? css('--ink') : '#fff';
+    octx.fillStyle = (top.label === 'human' || top.label === 'car' || top.label === 'motorcycle') ? css('--ink') : '#fff';
     octx.fillText(text, cx + 16, 29);
   }
 
@@ -235,7 +237,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
     const ul = $('dets');
     if (!s.model) { ul.innerHTML = '<li class="empty">No model installed yet</li>'; }
     else {
-      const order = ['human', 'obstacle', 'stairs_up', 'stairs_down', 'clear'];
+      const order = ['human', 'car', 'motorcycle', 'obstacle', 'stairs_up', 'stairs_down', 'clear'];
       const by = Object.fromEntries(s.dets.map(d => [d.label, d.conf]));
       const best = s.dets.length ? s.dets.reduce((a, b) => b.conf > a.conf ? b : a).label : null;
       ul.replaceChildren(...order.map(k => {

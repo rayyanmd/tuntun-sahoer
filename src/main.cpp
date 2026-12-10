@@ -4,6 +4,7 @@
 #include "audio.h"
 #include "config.h"
 #include "shared_state.h"
+#include "ts_types.h"
 #include "ultrasonic.h"
 #include "vision.h"
 #include "detector.h"
@@ -20,8 +21,8 @@ std::atomic<bool> g_baselineReady{false};
 std::atomic<bool> g_sensorFailed{false};
 std::atomic<uint32_t> g_loopMaxMs{0};
 std::atomic<uint32_t> g_buttonMs{0};
-std::atomic<bool> g_personSeen{false};
-std::atomic<uint32_t> g_personSeenMs{0};
+std::atomic<uint8_t> g_objectSeen{(uint8_t)ts::Label::Clear};
+std::atomic<uint32_t> g_objectSeenMs{0};
 
 void setup() {
   Serial.begin(115200);               // TX only
