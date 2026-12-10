@@ -1,169 +1,329 @@
 # Tuntun Sahoer
 
-**Smart Assistance Hazard Offline Edge Recognition**: a wearable aid for blind users built on an AI-Thinker ESP32-CAM. It beeps for obstacles, fast-approaching objects and drop-offs (ultrasonic). It also speaks in Indonesian when the camera classifies the view as a person (*orang*). Everything runs offline on the board.
+**Smart Assistance Hazard Offline Edge Recognition** — a wearable assistive aid for blind and low-vision users built on an AI-Thinker ESP32-CAM.
 
-> **Safety:** This is an extra aid, not a replacement for a cane or guide. Test it with real users before anyone relies on it.
+It combines an ultrasonic sensor (for obstacles, fast-approaching objects, and optional drop-offs) with an on-device camera classifier that speaks Indonesian audio cues (*orang*, *awas, ada halangan*, distance readouts, and optional stairs detection). Everything runs **100% offline** on the board.
 
-Hardware, parts list and wiring are in [`tuntun-sahoer.md`](tuntun-sahoer.md). The firmware design is in [`docs/superpowers/specs/`](docs/superpowers/specs/).
+![Platform](https://img.shields.io/badge/platform-ESP32--CAM-blue)
+![Framework](https://img.shields.io/badge/framework-Arduino%20%7C%20PlatformIO-orange)
+![ML](https://img.shields.io/badge/TinyML-TFLite%20Micro%20%7C%20Edge%20Impulse-green)
 
-## One wiring change from `tuntun-sahoer.md`
+> **Safety:** This device is an extra aid, **not** a replacement for a white cane or a human guide. Test it thoroughly in safe environments with real users before anyone relies on it.
 
-Mount the HC-SR04 **chest-high, tilted 35–40° downward** (not 15–20°). At 15–20° the floor is 4–5 m ahead, past the sensor's reliable range, so normal floor would trigger drop-off alarms. At 35–40° the floor reads about 2 m ahead:
+## Table of Contents
 
-- anything closer than the floor is an obstacle,
-- anything farther (or no echo) is a drop-off.
+- [Features & Architecture](#features--architecture)
+- [Hardware & Wiring](#hardware--wiring)
+- [Sensor Mounting Modes](#sensor-mounting-modes)
+- [What You Hear](#what-you-hear)
+- [Quick Start (Build & Test)](#quick-start-build--test)
+- [Flash the Board](#flash-the-board)
+- [Power On](#power-on)
+- [Vision Models (Built-in TinyML & Edge Impulse)](#vision-models-built-in-tinyml--edge-impulse)
+- [Web Debugger (Phone)](#web-debugger-phone)
+- [Voice Clips](#voice-clips)
+- [Tuning](#tuning)
+- [Performance & Limitations](#performance--limitations)
+- [Project Layout](#project-layout)
+- [Troubleshooting](#troubleshooting)
+- [Credits](#credits)
 
-## What you hear
+---
 
-| Sound | Meaning |
+## Features & Architecture
+
+- **Offline edge inference:** Ships with a built-in quantized **TensorFlow Lite Micro (v4)** person classifier (`48×48 RGB int8`, `100.4 KB`) that works out of the box—no external model download required. Optionally supports a 4-class **Edge Impulse** classifier (`human`, `stairs_up`, `stairs_down`, `clear`).
+- **Real-time ultrasonic hazard detection:** Interrupt-timed HC-SR04 readings every `40 ms` for progressive obstacle beeps (up to `2.0 m`), fast-approaching object alarms (`> 2.5 m/s`), and optional drop-off detection.
+- **Indonesian voice feedback:** 23 pre-normalised WAV clips stored in LittleFS, played through a MAX98357 I2S amplifier.
+- **On-demand force scan:** Single push button announces what is ahead plus distance (e.g. *"orang, satu koma dua meter"*).
+- **Phone web debugger:** Separate Wi-Fi AP debug build for live camera preview, probability bars, raw ultrasonic logging, and collecting training photos.
+
+**FreeRTOS task split:**
+- **Core 0:** Ultrasonic task (highest priority, interrupt-timed echo) + Audio task (I2S port 1, since ESP32-CAM's camera driver uses I2S port 0).
+- **Core 1:** Vision + button task (and HTTP servers in debug builds only).
+
+Design docs are in [`docs/superpowers/specs/`](docs/superpowers/specs/).
+
+---
+
+## Hardware & Wiring
+
+Full parts notes, resistor colour codes, and assembly tips are in [`tuntun-sahoer.md`](tuntun-sahoer.md). The KiCad schematic is in [`hardware/tuntun-sahoer.kicad_sch`](hardware/tuntun-sahoer.kicad_sch).
+
+![Wiring Diagram](docs/wiring-diagram.png)
+
+### Parts Summary
+
+| Component | Notes |
 |---|---|
-| "siap" | Ready. The floor distance has been learned |
-| Short beeps, faster when closer | Obstacle within 1.5 m |
-| Rapid high triple beeps | Something approaching faster than 2.5 m/s |
-| Low two-tone + "awas, turunan" | Drop-off / stairs going down |
-| "tangga turun" / "tangga naik" / "orang" | Camera classification (≥ 0.7 on 3 frames in a row) |
-| Button → "orang, satu koma dua meter" | Force scan (top class ≥ 0.5) + distance |
-| Button → "tidak ada apa-apa, …" | Force scan found nothing |
-| "sensor jarak bermasalah" | No ultrasonic echo for 10 s (check wiring) |
-| Three low tones instead of "siap" (or instead of a button answer) | Voice clips missing: run `pio run -t uploadfs` |
+| AI-Thinker ESP32-CAM | Must have PSRAM (OV2640 camera) |
+| HC-SR04 ultrasonic sensor | 5 V version; ECHO needs a voltage divider |
+| MAX98357A I2S amplifier | Mono class-D amp |
+| Speaker (2 W, 4–8 Ω) | Connect to MAX98357 `OUT+` / `OUT-` only |
+| Momentary push button | Force scan (`INPUT_PULLUP` to GND) |
+| 3 × 4.7 kΩ resistors | Voltage divider on ECHO (`5 V → 3.33 V`) |
+| 470–1000 µF capacitor | Across 5 V and GND near MAX98357 |
+| 5 V 2 A power supply / power bank | Weak USB ports cause brownouts |
+| ESP32-CAM-MB programmer *(recommended)* | Simplifies flashing firmware & LittleFS |
 
-Warnings always interrupt camera announcements. Obstacle beeps pause while a button answer is playing. Fast-object and drop-off warnings still interrupt it.
+### Pin Summary
 
-## Build and test
+| ESP32-CAM Pin | Connected To |
+|---|---|
+| `GPIO2` | HC-SR04 `TRIG` |
+| `GPIO3` (`U0R`) | Push button → `GND` |
+| `GPIO12` | HC-SR04 `ECHO` (via `4.7 kΩ / 9.4 kΩ` divider) |
+| `GPIO13` | MAX98357 `DIN` |
+| `GPIO14` | MAX98357 `BCLK` |
+| `GPIO15` | MAX98357 `LRC` |
 
-Needs [PlatformIO](https://platformio.org/) (`pio`).
+---
+
+## Sensor Mounting Modes
+
+Configure the mounting mode in [`src/config.h`](src/config.h) via `SENSOR_MOUNT_FORWARD`:
+
+1. **Forward mode — default (`SENSOR_MOUNT_FORWARD 1`):**
+   - Mount the HC-SR04 **chest-high, facing straight forward**.
+   - Detects obstacles up to `2.0 m` (`OBSTACLE_DIST_M`) with progressive beeps and speaks once when entering `≤ 1.2 m` (*"orang"* or *"awas, ada halangan"*).
+   - Disables floor learning and drop-off alarms (prevents false *"awas, turunan"* in open spaces). Ready in `~0.8 s`.
+2. **Floor-tilt mode (`SENSOR_MOUNT_FORWARD 0`):**
+   - Mount the HC-SR04 **chest-high, tilted 35–40° downward** (not 15–20° as noted in the early `tuntun-sahoer.md` draft; at 15–20° the floor is 4–5 m away, past the sensor's reliable range).
+   - At 35–40° the floor reads around `2 m`: closer than the floor band (`± 0.25 m`) is an obstacle; farther (or no echo for `200 ms`) triggers a drop-off alarm.
+   - Learns the floor distance on boot (`~2 s`, fallback `2.0 m` after `5 s`) and re-learns automatically if a steady reading (`1.0–3.5 m`, `≥ obstacleM`) holds for `3 s`.
+
+---
+
+## What You Hear
+
+| Sound / Voice | Meaning |
+|---|---|
+| *"siap"* | Ready (`~0.8 s` in forward mode; `~2 s` in floor-tilt mode after floor is learned) |
+| Short beeps, faster when closer | Obstacle within `2.0 m` (`900 ms` interval at `2.0 m` → `100 ms` at `≤ 0.3 m`) |
+| *"orang"* or *"awas, ada halangan"* | Spoken once when an object enters `≤ 1.2 m` (re-arms after path clears `> 1.6 m`) |
+| Rapid high triple beeps | Something approaching faster than `2.5 m/s` within `2.0 m` |
+| Low two-tone + *"awas, turunan"* | Drop-off / stairs going down *(floor-tilt mode only)* |
+| *"tangga turun"* / *"tangga naik"* / *"orang"* | Standalone camera classification *(floor-tilt mode; stairs require Edge Impulse 4-class model)* |
+| Button → *"orang, satu koma dua meter"* | Force scan found a person (`≥ 0.58`) + distance |
+| Button → *"awas, ada halangan, satu koma nol meter"* | Force scan found an obstacle `< 2.0 m` (not a person) + distance |
+| Button → *"tidak ada apa-apa, …"* | Force scan found nothing within `2.0 m` |
+| *"sensor jarak bermasalah"* | Ultrasonic sensor failure / no echo for `10 s` (check wiring) |
+| Three low tones instead of *"siap"* (or button answer) | Voice clips missing: run `pio run -t uploadfs` |
+
+Warnings always interrupt camera announcements. Obstacle beeps pause while a voice clip or button answer is playing, while fast-object and drop-off alarms still interrupt immediately.
+
+---
+
+## Quick Start (Build & Test)
+
+### Prerequisites
+
+- [PlatformIO CLI](https://platformio.org/) (`pio`)
+- USB-serial driver (e.g., CH340/CP2102) for your ESP32-CAM-MB or USB-TTL adapter
+- Python 3 *(optional, only needed for `tools/process_voice.py` and dataset scripts; uses Python standard library only)*
+
+### Clone, Test & Build
 
 ```bash
-pio test -e native     # unit tests for all decision logic (runs on your computer)
-pio run                # build the firmware
+git clone https://github.com/rayyanmd/tuntun-sahoer.git
+cd tuntun-sahoer
+
+# Unit tests for core decision logic (runs on your computer, no hardware needed)
+pio test -e native
+
+# Optional: unit tests for dataset preparation script
+python3 -m unittest discover -s tools/dataset
+
+# Build the firmware (includes built-in TFLite Micro person model)
+pio run
 ```
 
-## Flash the board
+---
 
-The voice clips live in LittleFS and are uploaded separately from the firmware. Both survive moving the board.
+## Flash the Board
 
-**With the ESP32-CAM-MB programmer (recommended):** seat the ESP32-CAM on the MB and plug in USB (no GPIO0 link needed, the MB resets into the bootloader itself):
+Voice clips live in LittleFS and are uploaded separately from the firmware. Both persist when moving the board.
+
+### With the ESP32-CAM-MB programmer *(recommended)*
+
+Seat the ESP32-CAM on the MB and plug in USB (no `GPIO0` jumper needed; the MB handles bootloader reset automatically):
 
 ```bash
 pio run -t upload      # firmware
 pio run -t uploadfs    # voice clips (data/audio -> LittleFS)
 ```
 
-Then move the ESP32-CAM back to the breadboard and power it from the 5V supply.
+Then move the ESP32-CAM back to the breadboard and power it from a `5 V 2 A` supply.
 
-**Flashing in place on the breadboard (USB-serial adapter):**
+### Flashing in place on the breadboard (USB-serial adapter)
 
-1. Unplug the button wire from GPIO3 (U0R) and the ECHO wire from GPIO12.
-2. Connect GPIO0 to GND, then power/reset the board.
+1. Unplug the button wire from `GPIO3` (`U0R`) and the `ECHO` wire from `GPIO12`.
+2. Connect `GPIO0` to `GND`, then power/reset the board.
 3. Run the two upload commands above.
-4. Remove the GPIO0 link, reconnect the button and ECHO wires, press reset.
+4. Remove the `GPIO0` link, reconnect the button and `ECHO` wires, and press reset.
 
-**Logs:** `pio device monitor`. On the MB the sensor isn't connected, so `dist -1.00` and "drop-off" are expected there. To read logs on the breadboard, connect a USB-serial adapter's RX to **U0T (GPIO1)** and GND to GND (TX only: GPIO3 is the button).
+**Serial logs (`115200` baud):** `pio device monitor`. On the MB the ultrasonic sensor isn't connected, so `dist -1.00` is expected. To read logs on the breadboard, connect a USB-serial adapter's `RX` to **`U0T` (`GPIO1`)** and `GND` to `GND` (TX-only, since `GPIO3` is used by the button).
 
-## Power on
+---
 
-Without a serial log, the sounds tell you what is happening:
+## Power On
+
+Without a serial monitor, the boot audio tells you what happened:
 
 | You hear | Meaning |
 |---|---|
-| "siap" about 2 s after power-on | Sensor OK, floor learned |
-| "siap" only after ~5 s, then "awas, turunan" | No echo: check ECHO divider -> GPIO12, TRIG -> GPIO2, sensor 5V/GND |
-| "sensor jarak bermasalah" (every minute) | Still no echo after 10 s: same check |
-| Three low tones | Voice clips missing: run `pio run -t uploadfs` on the MB |
-| Silence | Check MAX98357 VIN 5V, shared grounds, SD pin not tied to GND |
+| *"siap"* after `~0.8 s` (forward mode) or `~2 s` (floor-tilt mode) | System ready |
+| *"siap"* after `~5 s`, then *"awas, turunan"* *(floor-tilt mode)* | No echo: check `ECHO` divider → `GPIO12`, `TRIG` → `GPIO2`, sensor `5 V`/`GND` |
+| *"sensor jarak bermasalah"* (every minute) | No ultrasonic echo detected: check sensor wiring |
+| Three low tones | Voice clips missing: run `pio run -t uploadfs` |
+| Silence | Check MAX98357 `VIN` `5 V`, shared grounds, `SD` pin not tied to `GND` |
 
-Stand still, facing open floor, until you hear **"siap"** (about 2 s). The device learns the floor distance in that time. If it can't (you're facing a wall, or the sensor is unplugged), it falls back to 2.0 m after 5 s. If the learned floor was wrong (someone stood in front of you) or your posture changes, it re-learns the floor once a steady new reading between 1.5 and 3.5 m holds for 3 s.
+---
 
-## Add the Edge Impulse model
+## Vision Models (Built-in TinyML & Edge Impulse)
 
-Until a model is installed, the firmware runs with ultrasonic and the button only. The button answers "tidak ada apa-apa" plus the distance.
+The firmware automatically selects a detector at compile time in this priority order:
+1. **Edge Impulse** (`src/detector_ei.cpp`) — if `lib/tuntun-sahoer_inferencing/` is present.
+2. **Built-in TFLite Micro** (`src/detector_tflm.cpp` + `src/vision_model_data.h`) — active by default.
+3. **Stub / Ultrasonic-only** (`src/detector_stub.cpp`) — if neither model is present.
 
-The camera runs an **image classifier** with 4 classes: `human`, `stairs_up`, `stairs_down`, `clear` (96×96 grayscale, MobileNetV2 transfer learning). The full pipeline is in [`docs/model-pipeline.md`](docs/model-pipeline.md):
-- downloading the Roboflow datasets,
-- taking real ESP32-CAM photos with the debugger,
-- sorting and balancing with `tools/dataset/prepare_dataset.py`,
-- Edge Impulse settings,
-- field calibration.
+### Built-in TFLite Micro Model (Default — v4)
 
-In short: export the trained project as an **Arduino library**, unzip it into `lib/` so that `lib/tuntun-sahoer_inferencing/` exists, and rebuild. On boot the log says `model ready: 96x96 classifier, 4 labels`.
+Included directly in [`src/vision_model_data.h`](src/vision_model_data.h):
+- **Task:** Binary image classifier (`orang` vs `not_orang` / `clear`)
+- **Architecture:** MobileNetV1 (`alpha=0.25`, truncated at `conv_pw_8_relu`), **`48×48 RGB`**, full-integer `int8` quantization (`100.4 KB`)
+- **Dataset & training recap (ID):** [`docs/dataset-recap.md`](docs/dataset-recap.md)
 
-If your Edge Impulse project has a different name, the header has a different name too. Either rename the project before exporting, or change the `__has_include(<tuntun-sahoer_inferencing.h>)` lines in `src/detector_ei.cpp` and `src/detector_stub.cpp`.
+On boot, the serial log prints:
+`TFLM person model ready: 48x48 int8 RGB (100 KB), arena used: ...`
 
-Better data reduces false alarms. Take more pictures **with the ESP32-CAM itself**, mounted at chest height, in varied light and places.
+### Optional: 4-Class Edge Impulse Classifier
 
-## Web debugger (phone)
+To classify `human`, `stairs_up`, `stairs_down`, and `clear` (`96×96` grayscale, MobileNetV2 transfer learning), follow the full pipeline in [`docs/model-pipeline.md`](docs/model-pipeline.md) *(ID)*:
+- Downloading Roboflow datasets (`COCO JSON`)
+- Collecting real ESP32-CAM photos with the web debugger
+- Filtering and balancing with [`tools/dataset/prepare_dataset.py`](tools/dataset/prepare_dataset.py)
+- Training in Edge Impulse Studio and field calibration
 
-A separate debug build adds a Wi-Fi network from the board and a page that shows the camera view (with the model's class probabilities) and live sensor data, records raw sensor data, and saves training photos. Use it for tuning only. **Don't use the debug build as the everyday wearable**: the normal build has no Wi-Fi.
+Export the trained project as an **Arduino library (Quantized int8)**, unzip it into `lib/` so `lib/tuntun-sahoer_inferencing/` exists, and rebuild. On boot the log prints: `model ready: 96x96 classifier, 4 labels`.
 
-1. Put the ESP32-CAM on the MB and flash the debug build (voice clips are unchanged, `uploadfs` only if you changed them):
+If your Edge Impulse project has a different name, either rename the project before exporting or update `#include` / `__has_include(<tuntun-sahoer_inferencing.h>)` in `src/detector_ei.cpp`, `src/detector_tflm.cpp`, and `src/detector_stub.cpp`.
+
+---
+
+## Web Debugger (Phone)
+
+A separate debug build starts a Wi-Fi Access Point and serves a live diagnostic page. Use it for calibration and dataset collection only—**do not use the debug build as the everyday wearable** (the normal build has Wi-Fi disabled to save power and avoid current spikes).
+
+1. Flash the debug build (`uploadfs` only needed if voice clips changed):
    ```bash
    pio run -e esp32cam-debug -t upload
    ```
-2. Move it to the breadboard and power it.
-3. On your phone, join Wi-Fi **`TuntunSahoer-debug`** (password `tuntun123`) and open **http://192.168.4.1**. Phones may say "no internet"; stay connected anyway.
+2. Move the board back to the breadboard and power it.
+3. On your phone, join Wi-Fi **`TuntunSahoer-debug`** (password: `tuntun123`) and open **`http://192.168.4.1`**. Stay connected if your phone reports *"No internet"*.
 
-What the page shows:
-
-| Part | Meaning |
+| Panel | Meaning |
 |---|---|
-| Camera view | What the camera sees. The darkened sides are outside the square the model looks at. The label is the top class and its probability |
-| What the model sees | Probability bars for human / stairs up / stairs down / clear |
-| Record sensor data | Records every raw ultrasonic reading for 20 s, downloads a `.json` file and shows a summary (no echo %, noisy pulses, jumps) |
-| Collect training photos | Saves the current frame as `<class>.<time>.jpg` for the dataset |
-| Coloured strip | Current hazard and distance (green clear, yellow obstacle, red drop-off, violet fast object, grey board not reachable) |
-| Range waterfall | 0–4 m across, last 10 s downward. Blue band = learned floor ± 0.25 m, dashed line = 1.5 m obstacle limit, red ticks on the right = no echo |
-| Sensor cycle | Slowest ultrasonic cycle in the last second. Should stay at or under 50 ms (red above that) |
-| Playing / Last said | What the speaker is doing and the last phrase spoken |
-| Board | Model installed, inference time, frames per second, free memory, connected phones, why the board last restarted (`brownout` = power dipped) |
+| Camera view | Live MJPEG preview (`~22 FPS`). Darkened sides are outside the square crop fed to the model |
+| What the model sees | Live class probability bars |
+| Record sensor data | Records raw ultrasonic readings for `20 s`, downloads `.json`, and summarises no-echo %, noisy pulses, and jumps |
+| Collect training photos | Saves the current `320×240` frame as `<class>.<time>.jpg` |
+| Coloured strip | Current hazard & distance (green clear, yellow obstacle, red drop-off, violet fast object, grey disconnected) |
+| Range waterfall | `0–4 m` across, last `10 s` downward (blue = floor band, dashed = obstacle limit, red ticks = no echo) |
+| Sensor cycle | Slowest ultrasonic loop cycle in the last second (should stay `≤ 50 ms`) |
+| Playing / Last said | Current audio state and last spoken phrase |
+| Board | Model status, inference time, FPS, free heap/PSRAM, connected clients, last reset reason (`brownout` = power dipped) |
 
-Back to normal: flash `pio run -t upload` again.
+Return to normal wearable mode anytime by flashing `pio run -t upload`.
 
-## Voice clips
+---
 
-`data/audio/*.wav` were generated with the macOS Indonesian voice *Damayanti*:
+## Voice Clips
+
+`data/audio/*.wav` contains **23 Indonesian clips** generated with the macOS voice *Damayanti* and loudness-normalised by [`tools/process_voice.py`](tools/process_voice.py):
 
 ```bash
-bash tools/make_voice.sh     # regenerate all 22 clips (macOS only)
+bash tools/make_voice.sh     # regenerate all 23 clips (macOS only)
 ```
 
-You can replace any file with your own recording of the same name. Format: 16 kHz, mono, 16-bit PCM WAV, with the audio data starting within the first 4.5 KB of the file (normal WAV files do). Run `pio run -t uploadfs` afterwards.
+You can replace any clip with your own recording using the same filename. Required format: **16 kHz, mono, 16-bit PCM WAV**, with the audio data chunk starting within the first `4.5 KB` of the file. Run `pio run -t uploadfs` afterwards.
+
+---
 
 ## Tuning
 
-All pins and values are in [`src/config.h`](src/config.h). Hazard thresholds are the defaults in [`lib/ts_core/src/hazard.h`](lib/ts_core/src/hazard.h).
+All pins and runtime settings live in [`src/config.h`](src/config.h); base hazard defaults are in [`lib/ts_core/src/hazard.h`](lib/ts_core/src/hazard.h).
 
-| Value | Default |
+| Parameter | Default (`src/config.h`) | Notes |
+|---|---|---|
+| `SENSOR_MOUNT_FORWARD` | `1` | `1` = straight forward, `0` = tilted 35–40° down |
+| `ULTRASONIC_PERIOD_MS` | `40 ms` | Ultrasonic measurement interval |
+| `OBSTACLE_DIST_M` | `2.0 m` | Progressive obstacle beep range (`900 ms` → `100 ms` at `≤ 0.3 m`) |
+| `OBSTACLE_VOICE_DIST_M` | `1.2 m` | Speak once (*"orang"* / *"awas, ada halangan"*) on approach |
+| `OBSTACLE_VOICE_REARM_M` | `1.6 m` | Distance required to re-arm obstacle speech |
+| Fast object (`fastSpeedMps` / `fastMaxM`) | `> 2.5 m/s` within `2.0 m` | Defined in `hazard.h` |
+| Floor band / Drop-off *(floor-tilt mode)* | `floor ± 0.25 m` / `200 ms` no echo | `DROPOFF_COOLDOWN_MS = 4000 ms` |
+| `ANNOUNCE_MIN_CONF` / `ANNOUNCE_FRAMES` | `0.60` in `2` consecutive frames | Or instant at `ANNOUNCE_INSTANT_CONF = 0.72` |
+| `ANNOUNCE_COOLDOWN_MS` | `3500 ms` | Minimum gap between repeated standalone camera labels |
+| `FORCE_SCAN_MIN_CONF` | `0.58` | Top class threshold on button press (ignores cooldown) |
+| `BUTTON_LOCKOUT_MS` | `400 ms` | Button debounce lockout |
+| `BEEP_VOLUME` / `VOICE_VOLUME` | `0.6` / `1.0` | Software gain (`0.0–1.0`) |
+
+---
+
+## Performance & Limitations
+
+Measured on AI-Thinker ESP32-CAM with the built-in TinyML v4 model (`docs/dataset-recap.md`):
+
+| Metric | Value |
 |---|---|
-| Ultrasonic reading interval | 40 ms |
-| Obstacle warning | closer than 1.5 m (and below the floor band) |
-| Fast object | closing faster than 2.5 m/s and closer than 2 m |
-| Floor band | learned floor ± 0.25 m |
-| Drop-off | above the floor band, or no echo for 200 ms |
-| Camera announcement | confidence ≥ 0.7 in 3 consecutive frames, same label at most every 5 s |
-| Force scan | top result ≥ 0.5, ignores cooldown |
-| Button lockout | 400 ms |
-| Beep volume | `BEEP_VOLUME` 0.6 |
-| Voice volume | `VOICE_VOLUME` 1.0 (clips are pre-normalised) |
+| Model size (`int8`) | `100.4 KB` (`1.17M MACs`) |
+| Inference time (`inferMs`) | `~1128 ms` |
+| PSRAM tensor arena used | `~30 KB` / `262 KB` |
+| Validation (`P(orang) ≥ 0.60`) | `94.1%` recall, `91.3%` precision, `6.7%` FPR (`235` val images) |
+| Flash / RAM (`esp32cam-debug`) | `38.5%` Flash / `21.5%` internal RAM |
 
-## Project layout
+**Known limitations:**
+- **Lighting:** The OV2640 camera degrades in very low light or strong backlight; ultrasonic detection continues unaffected.
+- **Power supply:** Requires a stable `5 V 2 A` power bank/supply and the `470–1000 µF` decoupling capacitor near MAX98357 to avoid brownouts during Wi-Fi or loud audio playback.
+- **Ultrasonic acoustics:** Soft materials (thick fabric) or steep angles can absorb/deflect ultrasonic echoes.
 
+---
+
+## Project Layout
+
+```text
+lib/ts_core/         Pure C++ decision logic & telemetry JSON (no Arduino deps, host unit-tested)
+src/                 ESP32-CAM firmware:
+                       main.cpp, config.h, audio (I2S1), ultrasonic (ISR-timed echo),
+                       camera, detector_tflm.cpp + vision_model_data.h (built-in TinyML v4),
+                       detector_ei.cpp (optional Edge Impulse), detector_stub.cpp,
+                       vision + button, debug_web (debug build only)
+data/audio/          23 Indonesian voice clips uploaded to LittleFS
+hardware/            KiCad schematic and project files (tuntun-sahoer.kicad_sch)
+docs/                Wiring diagram (PNG/SVG), model pipeline (ID), dataset recap (ID), specs & plans
+test/                Native PlatformIO unit tests (hazard, announce, audio_policy, phrase, telemetry)
+tools/               make_voice.sh, process_voice.py, and dataset/prepare_dataset.py (+ tests)
+tuntun-sahoer.md     Detailed hardware BOM, wiring guide, and power/upload troubleshooting
 ```
-lib/ts_core/     decision logic + telemetry JSON, no Arduino code, unit tested (test/)
-src/             hardware: audio (I2S1), ultrasonic (interrupt-timed echo), camera, detector, vision + button,
-                 debug_web (debug build only), config
-data/audio/      voice clips for LittleFS
-tools/           make_voice.sh
-```
 
-Tasks: ultrasonic (core 0, highest priority), audio (core 0) and vision (core 1). Audio uses I2S port 1, because the ESP32 camera driver uses port 0.
+---
 
 ## Troubleshooting
 
-See the troubleshooting table in [`tuntun-sahoer.md`](tuntun-sahoer.md) for power, boot and upload problems. Firmware-specific:
+See [`tuntun-sahoer.md`](tuntun-sahoer.md) for power, boot, and wiring troubleshooting. Firmware-specific checks:
 
-| Problem | Check |
+| Problem | What to check |
 |---|---|
-| Beeps but no speech, log says `clip missing` | Run `pio run -t uploadfs` |
-| Drop-off alarm all the time | Sensor tilt too shallow; aim it 35–40° down |
-| Obstacle beeps all the time | Sensor tilt too steep, or "siap" was learned while facing something close |
-| `camera init failed` | Camera ribbon seated? PSRAM board? Ultrasonic still works |
+| Beeps work but no speech; log says `clip missing` | Run `pio run -t uploadfs` |
+| Drop-off alarm all the time *(floor-tilt mode)* | Sensor tilt too shallow (aim 35–40° down), or set `SENSOR_MOUNT_FORWARD 1` |
+| Obstacle beeps all the time | Object within `2.0 m`, tilt too steep, or *"siap"* learned while facing a wall |
+| `camera init failed` | Check camera ribbon seating and PSRAM board; ultrasonic still works |
+| Random restarts (`brownout` in debugger) | Use a `5 V 2 A` supply and add a `470–1000 µF` capacitor across `5 V` and `GND` near MAX98357 |
+
+---
+
+## Credits
+
+- **Libraries:** [TensorFlowLite_ESP32](https://github.com/tanakamasayuki/TensorFlowLite_ESP32), [PlatformIO](https://platformio.org/), [Edge Impulse](https://edgeimpulse.com/)
+- **Datasets:** Kaggle [`adilshamim8/people-detection`](https://www.kaggle.com/datasets/adilshamim8/people-detection), COCO (`val2017` / `coco128`), Roboflow Universe (`indoor-person`, `escalator-stairs`, `sidewalk-segmentation`), and original ESP32-CAM captures.
