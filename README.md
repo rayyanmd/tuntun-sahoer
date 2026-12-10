@@ -101,8 +101,7 @@ Configure the mounting mode in [`src/config.h`](src/config.h) via `SENSOR_MOUNT_
 | Short beeps, faster when closer | Obstacle within `2.0 m` (`900 ms` interval at `2.0 m` → `100 ms` at `≤ 0.3 m`) |
 | *"di depan ada orang"* / *"awas, ada mobil"* / *"awas, ada motor"* or *"awas, ada halangan"* | Spoken once when an object enters `≤ 1.2 m` (mobil/motor need a model trained with those classes) (re-arms after path clears `> 1.6 m`) |
 | Rapid high triple beeps | Something approaching faster than `2.5 m/s` within `2.0 m` |
-| Low two-tone + *"awas, turunan"* | Drop-off / stairs going down *(floor-tilt mode only)* |
-| *"tangga turun"* / *"tangga naik"* / *"di depan ada orang"* | Standalone camera classification *(floor-tilt mode; stairs require Edge Impulse 4-class model)* |
+| *"di depan ada orang"* | Standalone camera classification |
 | Button → *"di depan ada orang, satu koma dua meter"* | Force scan found a person (`≥ 0.58`) + distance |
 | Button → *"awas, ada halangan, satu koma nol meter"* | Force scan found an obstacle `< 2.0 m` (not a person) + distance |
 | Button → *"tidak ada apa-apa, …"* | Force scan found nothing within `2.0 m` |
