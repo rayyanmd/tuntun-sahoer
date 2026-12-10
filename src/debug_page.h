@@ -102,14 +102,12 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 
   <section>
     <h2>Collect training photos</h2>
-    <p class="hint">Point the device the way it is worn, then save the current camera frame under the right class. Files are named for Edge Impulse (e.g. <code>stairs_down.1733…jpg</code>).</p>
+    <p class="hint">Point the device the way it is worn, then save the current camera frame under the right class. Files are named for Edge Impulse (e.g. <code>human.1733…jpg</code>).</p>
     <div class="grid4">
       <button type="button" data-cls="human">Human</button>
       <button type="button" data-cls="car">Mobil</button>
       <button type="button" data-cls="motorcycle">Motor</button>
-      <button type="button" data-cls="stairs_up">Stairs up</button>
-      <button type="button" data-cls="stairs_down">Stairs down</button>
-      <button type="button" data-cls="clear">Clear</button>
+      <button type="button" data-cls="clear">Lainnya</button>
     </div>
     <p class="hint" id="capnote" aria-live="polite"></p>
   </section>
@@ -134,7 +132,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const HZ = {none:'Clear', obstacle:'Obstacle', dropoff:'Drop-off', fast:'Fast object'};
   const PLAY = {idle:'Nothing', camera:'Announcement', priority:'Message', obstacle:'Obstacle beep', dropoff:'Drop-off warning', fast:'Fast beeps'};
-  const LBL = {human:'Human', car:'Mobil', motorcycle:'Motor', obstacle:'Obstacle', stairs_up:'Stairs up', stairs_down:'Stairs down', clear:'Clear'};
+  const LBL = {human:'Human', car:'Mobil', motorcycle:'Motor', obstacle:'Obstacle', stairs_up:'Stairs up', stairs_down:'Stairs down', clear:'Lainnya'};
   const MAX_M = 4, HISTORY_MS = 10000, OBSTACLE_M = 1.5, BAND_M = 0.25;
   let last = null, history = [], inflight = false, offline = false;
 
@@ -237,7 +235,9 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
     const ul = $('dets');
     if (!s.model) { ul.innerHTML = '<li class="empty">No model installed yet</li>'; }
     else {
-      const order = ['human', 'car', 'motorcycle', 'obstacle', 'stairs_up', 'stairs_down', 'clear'];
+      // only the classes the installed model outputs, in a fixed display order
+      const rank = ['human', 'car', 'motorcycle', 'obstacle', 'stairs_up', 'stairs_down', 'clear'];
+      const order = [...new Set(s.dets.map(d => d.label))].sort((a, b) => rank.indexOf(a) - rank.indexOf(b));
       const by = Object.fromEntries(s.dets.map(d => [d.label, d.conf]));
       const best = s.dets.length ? s.dets.reduce((a, b) => b.conf > a.conf ? b : a).label : null;
       ul.replaceChildren(...order.map(k => {
