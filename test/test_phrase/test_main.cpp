@@ -59,7 +59,7 @@ void test_distance_clamps() {
 }
 
 void test_all_outputs_in_clip_list() {
-  TEST_ASSERT_EQUAL_UINT32(26, kAllClipsCount);
+  TEST_ASSERT_EQUAL_UINT32(25, kAllClipsCount);
   for (int l = 0; l < (int)Label::Count; l++) {
     Detection d{(Label)l, 0.9f};
     assertAllKnown(announcePhrase((Label)l));

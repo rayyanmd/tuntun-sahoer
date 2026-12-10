@@ -11,7 +11,7 @@ const char* const kDigits[10] = {"n0", "n1", "n2", "n3", "n4", "n5", "n6", "n7",
 }  // namespace
 
 const char* const kAllClips[] = {
-    "orang", "tangga", "naik", "turun", "awas", "turunan", "awas_halangan", "tidak_ada",
+    "tangga", "naik", "turun", "awas", "turunan", "awas_halangan", "tidak_ada",
     "depan_ada_orang", "awas_ada_mobil", "awas_ada_motor",
     "n0", "n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8", "n9",
     "koma", "meter", "jarak_tidak_terbaca", "sensor_error", "siap",

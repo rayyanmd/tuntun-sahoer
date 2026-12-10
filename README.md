@@ -34,7 +34,7 @@ It combines an ultrasonic sensor (for obstacles, fast-approaching objects, and o
 
 - **Offline edge inference:** Ships with a built-in quantized **TensorFlow Lite Micro (v9)** classifier for `orang` / `mobil` / `motor` / `lainnya` (`64×64 RGB int8`, `95.7 KB`) that works out of the box—no external model download required. Optionally supports a 4-class **Edge Impulse** classifier (`human`, `stairs_up`, `stairs_down`, `clear`).
 - **Real-time ultrasonic hazard detection:** Interrupt-timed HC-SR04 readings every `40 ms` for progressive obstacle beeps (up to `2.0 m`), fast-approaching object alarms (`> 2.5 m/s`), and optional drop-off detection.
-- **Indonesian voice feedback:** 26 pre-normalised WAV clips stored in LittleFS, played through a MAX98357 I2S amplifier.
+- **Indonesian voice feedback:** 20 pre-normalised WAV clips stored in LittleFS, played through a MAX98357 I2S amplifier.
 - **On-demand force scan:** Single push button announces what is ahead plus distance (e.g. *"di depan ada orang, satu koma dua meter"*).
 - **Phone web debugger:** Separate Wi-Fi AP debug build for live camera preview, probability bars, raw ultrasonic logging, and collecting training photos.
 
@@ -133,7 +133,7 @@ pio test -e native
 # Optional: unit tests for dataset preparation script
 python3 -m unittest discover -s tools/dataset
 
-# Build the firmware (includes built-in TFLite Micro person model)
+# Build the firmware (includes built-in TFLite Micro 4-class v9 model)
 pio run
 ```
 
@@ -252,10 +252,10 @@ Return to normal wearable mode anytime by flashing `pio run -t upload`.
 
 ## Voice Clips
 
-`data/audio/*.wav` contains **26 Indonesian clips** generated with the macOS voice *Damayanti* and loudness-normalised by [`tools/process_voice.py`](tools/process_voice.py):
+`data/audio/*.wav` contains **20 Indonesian clips** for the default forward-mode v9 build, generated with the macOS voice *Damayanti* and loudness-normalised by [`tools/process_voice.py`](tools/process_voice.py) (optional clips for floor-tilt drop-off and Edge Impulse stairs mode can be uncommented in `tools/make_voice.sh`):
 
 ```bash
-bash tools/make_voice.sh     # regenerate all 26 clips (macOS only)
+bash tools/make_voice.sh     # regenerate clips (macOS only)
 ```
 
 You can replace any clip with your own recording using the same filename. Required format: **16 kHz, mono, 16-bit PCM WAV**, with the audio data chunk starting within the first `4.5 KB` of the file. Run `pio run -t uploadfs` afterwards.
@@ -312,9 +312,9 @@ src/                 ESP32-CAM firmware:
                        camera, detector_tflm.cpp + vision_model_data.h (built-in TinyML v9),
                        detector_ei.cpp (optional Edge Impulse), detector_stub.cpp,
                        vision + button, debug_web (debug build only)
-data/audio/          26 Indonesian voice clips uploaded to LittleFS
+data/audio/          20 Indonesian voice clips uploaded to LittleFS
 hardware/            KiCad schematic and project files (tuntun-sahoer.kicad_sch)
-docs/                Wiring diagram (PNG/SVG), model pipeline (ID), dataset recap (ID), specs & plans
+docs/                Model v9 report (ID), Edge Impulse pipeline (ID), specs & plans
 test/                Native PlatformIO unit tests (hazard, announce, audio_policy, phrase, telemetry)
 tools/               make_voice.sh, process_voice.py, dataset/prepare_dataset.py + prepare_vehicles.py + prepare_people.py (+ tests),
                      train/train_classifier.py + eval_real.py (camera model training)
@@ -340,4 +340,4 @@ See [`tuntun-sahoer.md`](tuntun-sahoer.md) for power, boot, and wiring troublesh
 ## Credits
 
 - **Libraries:** [TensorFlowLite_ESP32](https://github.com/tanakamasayuki/TensorFlowLite_ESP32), [PlatformIO](https://platformio.org/), [Edge Impulse](https://edgeimpulse.com/)
-- **Datasets:** Kaggle [`adilshamim8/people-detection`](https://www.kaggle.com/datasets/adilshamim8/people-detection), COCO (`val2017` / `coco128`), Roboflow Universe (`indoor-person`, `escalator-stairs`, `sidewalk-segmentation`), and original ESP32-CAM captures.
+- **Datasets:** COCO (`train2017`), Roboflow Universe (`isabinimam/vehicle-detection-ashiv`, `object-detection-nsvxf/orang-nbo9x`, plus optional Edge Impulse stairs sets `indoor-person`, `escalator-stairs`, `sidewalk-segmentation`), and original ESP32-CAM captures.

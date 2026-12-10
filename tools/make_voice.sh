@@ -14,12 +14,6 @@ trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$OUT"
 
 CLIPS=(
-  "orang|orang"
-  "tangga|tangga"
-  "naik|naik"
-  "turun|turun"
-  "awas|awas"
-  "turunan|turunan"
   "awas_halangan|awas, ada halangan"
   "depan_ada_orang|di depan ada orang"
   "awas_ada_mobil|awas, ada mobil"
@@ -40,6 +34,12 @@ CLIPS=(
   "jarak_tidak_terbaca|jarak tidak terbaca"
   "sensor_error|sensor jarak bermasalah"
   "siap|siap"
+  # Optional clips (floor-tilt drop-off & Edge Impulse stairs mode):
+  # "awas|awas"
+  # "turunan|turunan"
+  # "tangga|tangga"
+  # "naik|naik"
+  # "turun|turun"
 )
 
 for entry in "${CLIPS[@]}"; do
