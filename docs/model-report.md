@@ -8,7 +8,7 @@
 - **Dibuat dengan:** `tools/train/train_classifier.py --data datasets/tuntun-dataset-v8 --size 64 --epochs 90 --lr 6e-4 --patience 14 --real-repeat 3`.
 - **Foto asli ESP32-CAM (`tools/train/eval_real.py`):** P(orang) ≥ 0,60 pada 60/74 foto; **9/15 foto validasi yang tidak ikut dilatih** (8/9 dari batch baru, 1/6 dari batch 1 kaos putih jarak sangat dekat).
 - **Dibanding v7:** recall `orang` (validasi) 58% → 72% @0,60; presisi `mobil` 86% → 89%, `motor` 87% → 94%; recall `mobil`/`motor` turun sedikit (81% → 77%, 87% → 79%).
-- **Kembali ke model v4 (orang saja):** `cp docs/models/vision_model_data_v4_person.h src/vision_model_data.h`, lalu flash ulang. Model lain ada di `datasets/runs/`.
+- **Model hasil training lain** (v7 dll.) ada di `datasets/runs/` (lokal, tidak di-commit). Model v4 (orang saja) masih bisa diambil dari riwayat git: `git show 9284725:src/vision_model_data.h`.
 
 ## Hasil validasi int8 — Model report (2026-12-10)
 

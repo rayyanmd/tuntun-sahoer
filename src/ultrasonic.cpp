@@ -111,7 +111,7 @@ void ultrasonicTask(void*) {
       switch (scheduler.update(s, now)) {
         case ts::AlertAction::ObstacleBeep: audioRequest(ts::PlayKind::ObstacleBeep); break;
         case ts::AlertAction::ObstacleVoice: {
-          // Identify object once at <= OBSTACLE_VOICE_DIST_M: "awas, ada orang/mobil/motor" if the camera
+          // Identify object once at <= OBSTACLE_VOICE_DIST_M: "di depan ada orang" / "awas, ada mobil/motor" if the camera
           // freshly confirmed one, otherwise "awas, ada halangan" (with a one-time upgrade if the camera
           // confirms an object right after).
           ts::Label seen = (ts::Label)g_objectSeen.load();

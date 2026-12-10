@@ -21,7 +21,7 @@ CLIPS=(
   "awas|awas"
   "turunan|turunan"
   "awas_halangan|awas, ada halangan"
-  "awas_ada_orang|awas, ada orang"
+  "depan_ada_orang|di depan ada orang"
   "awas_ada_mobil|awas, ada mobil"
   "awas_ada_motor|awas, ada motor"
   "tidak_ada|tidak ada apa-apa"

@@ -90,7 +90,7 @@ void visionTask(void*) {
     } else if (ranInfer) {
       // High-precision object confirmation (orang / mobil / motor): the same label must stay
       // >= ANNOUNCE_MIN_CONF for ANNOUNCE_FRAMES consecutive frames (or one frame >= ANNOUNCE_INSTANT_CONF)
-      // so ordinary objects never false-trigger "awas, ada orang/mobil/motor".
+      // so ordinary objects never false-trigger "di depan ada orang" / "awas, ada mobil/motor".
       static ts::Label streakLabel = ts::Label::Clear;
       static uint8_t streak = 0;
       ts::Label best = ts::Label::Clear;

@@ -16,7 +16,7 @@ struct Phrase {
 extern const char* const kAllClips[];
 extern const size_t kAllClipsCount;
 
-Phrase announcePhrase(Label label);  // Human {"awas_ada_orang"}, Car {"awas_ada_mobil"}, Motorcycle {"awas_ada_motor"}, StairsUp {"tangga","naik"}, StairsDown {"tangga","turun"}, Clear {}
+Phrase announcePhrase(Label label);  // Human {"depan_ada_orang"}, Car {"awas_ada_mobil"}, Motorcycle {"awas_ada_motor"}, StairsUp {"tangga","naik"}, StairsDown {"tangga","turun"}, Clear {}
 // top null or Clear -> "tidak_ada"; distance < 0 -> "jarak_tidak_terbaca", else "<n> koma <n> meter"
 Phrase forceScanPhrase(const Detection* top, float distanceM);
 void appendDistance(Phrase& p, float distanceM);                // clamp 0..4.0, round half up to 0.1 m

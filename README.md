@@ -2,7 +2,7 @@
 
 **Smart Assistance Hazard Offline Edge Recognition** — a wearable assistive aid for blind and low-vision users built on an AI-Thinker ESP32-CAM.
 
-It combines an ultrasonic sensor (for obstacles, fast-approaching objects, and optional drop-offs) with an on-device camera classifier that speaks Indonesian audio cues (*awas, ada orang/mobil/motor*, *awas, ada halangan*, distance readouts, and optional stairs detection). Everything runs **100% offline** on the board.
+It combines an ultrasonic sensor (for obstacles, fast-approaching objects, and optional drop-offs) with an on-device camera classifier that speaks Indonesian audio cues (*di depan ada orang*, *awas, ada mobil/motor*, *awas, ada halangan*, distance readouts, and optional stairs detection). Everything runs **100% offline** on the board.
 
 ![Platform](https://img.shields.io/badge/platform-ESP32--CAM-blue)
 ![Framework](https://img.shields.io/badge/framework-Arduino%20%7C%20PlatformIO-orange)
@@ -32,10 +32,10 @@ It combines an ultrasonic sensor (for obstacles, fast-approaching objects, and o
 
 ## Features & Architecture
 
-- **Offline edge inference:** Ships with a built-in quantized **TensorFlow Lite Micro (v4)** person classifier (`48×48 RGB int8`, `100.4 KB`) that works out of the box—no external model download required. Optionally supports a 4-class **Edge Impulse** classifier (`human`, `stairs_up`, `stairs_down`, `clear`).
+- **Offline edge inference:** Ships with a built-in quantized **TensorFlow Lite Micro (v8)** classifier for `orang` / `mobil` / `motor` / `lainnya` (`64×64 RGB int8`, `95.7 KB`) that works out of the box—no external model download required. Optionally supports a 4-class **Edge Impulse** classifier (`human`, `stairs_up`, `stairs_down`, `clear`).
 - **Real-time ultrasonic hazard detection:** Interrupt-timed HC-SR04 readings every `40 ms` for progressive obstacle beeps (up to `2.0 m`), fast-approaching object alarms (`> 2.5 m/s`), and optional drop-off detection.
 - **Indonesian voice feedback:** 26 pre-normalised WAV clips stored in LittleFS, played through a MAX98357 I2S amplifier.
-- **On-demand force scan:** Single push button announces what is ahead plus distance (e.g. *"awas, ada orang, satu koma dua meter"*).
+- **On-demand force scan:** Single push button announces what is ahead plus distance (e.g. *"di depan ada orang, satu koma dua meter"*).
 - **Phone web debugger:** Separate Wi-Fi AP debug build for live camera preview, probability bars, raw ultrasonic logging, and collecting training photos.
 
 **FreeRTOS task split:**
@@ -84,7 +84,7 @@ Configure the mounting mode in [`src/config.h`](src/config.h) via `SENSOR_MOUNT_
 
 1. **Forward mode — default (`SENSOR_MOUNT_FORWARD 1`):**
    - Mount the HC-SR04 **chest-high, facing straight forward**.
-   - Detects obstacles up to `2.0 m` (`OBSTACLE_DIST_M`) with progressive beeps and speaks once when entering `≤ 1.2 m` (*"awas, ada orang/mobil/motor"* or *"awas, ada halangan"*).
+   - Detects obstacles up to `2.0 m` (`OBSTACLE_DIST_M`) with progressive beeps and speaks once when entering `≤ 1.2 m` (*"di depan ada orang"*, *"awas, ada mobil/motor"* or *"awas, ada halangan"*).
    - Disables floor learning and drop-off alarms (prevents false *"awas, turunan"* in open spaces). Ready in `~0.8 s`.
 2. **Floor-tilt mode (`SENSOR_MOUNT_FORWARD 0`):**
    - Mount the HC-SR04 **chest-high, tilted 35–40° downward** (not 15–20° as noted in the early `tuntun-sahoer.md` draft; at 15–20° the floor is 4–5 m away, past the sensor's reliable range).
@@ -99,11 +99,11 @@ Configure the mounting mode in [`src/config.h`](src/config.h) via `SENSOR_MOUNT_
 |---|---|
 | *"siap"* | Ready (`~0.8 s` in forward mode; `~2 s` in floor-tilt mode after floor is learned) |
 | Short beeps, faster when closer | Obstacle within `2.0 m` (`900 ms` interval at `2.0 m` → `100 ms` at `≤ 0.3 m`) |
-| *"awas, ada orang"* / *"awas, ada mobil"* / *"awas, ada motor"* or *"awas, ada halangan"* | Spoken once when an object enters `≤ 1.2 m` (mobil/motor need a model trained with those classes) (re-arms after path clears `> 1.6 m`) |
+| *"di depan ada orang"* / *"awas, ada mobil"* / *"awas, ada motor"* or *"awas, ada halangan"* | Spoken once when an object enters `≤ 1.2 m` (mobil/motor need a model trained with those classes) (re-arms after path clears `> 1.6 m`) |
 | Rapid high triple beeps | Something approaching faster than `2.5 m/s` within `2.0 m` |
 | Low two-tone + *"awas, turunan"* | Drop-off / stairs going down *(floor-tilt mode only)* |
-| *"tangga turun"* / *"tangga naik"* / *"awas, ada orang"* | Standalone camera classification *(floor-tilt mode; stairs require Edge Impulse 4-class model)* |
-| Button → *"awas, ada orang, satu koma dua meter"* | Force scan found a person (`≥ 0.58`) + distance |
+| *"tangga turun"* / *"tangga naik"* / *"di depan ada orang"* | Standalone camera classification *(floor-tilt mode; stairs require Edge Impulse 4-class model)* |
+| Button → *"di depan ada orang, satu koma dua meter"* | Force scan found a person (`≥ 0.58`) + distance |
 | Button → *"awas, ada halangan, satu koma nol meter"* | Force scan found an obstacle `< 2.0 m` (not a person) + distance |
 | Button → *"tidak ada apa-apa, …"* | Force scan found nothing within `2.0 m` |
 | *"sensor jarak bermasalah"* | Ultrasonic sensor failure / no echo for `10 s` (check wiring) |
@@ -119,7 +119,7 @@ Warnings always interrupt camera announcements. Obstacle beeps pause while a voi
 
 - [PlatformIO CLI](https://platformio.org/) (`pio`)
 - USB-serial driver (e.g., CH340/CP2102) for your ESP32-CAM-MB or USB-TTL adapter
-- Python 3 *(optional, only needed for `tools/process_voice.py` and dataset scripts; uses Python standard library only)*
+- Python 3 *(optional: `tools/process_voice.py` and `tools/dataset/prepare_dataset.py` use the standard library only; `prepare_vehicles.py` needs Pillow; `tools/train/` needs Python 3.11 + TensorFlow 2.18 — see the header of `train_classifier.py`)*
 
 ### Clone, Test & Build
 
@@ -186,15 +186,27 @@ The firmware automatically selects a detector at compile time in this priority o
 2. **Built-in TFLite Micro** (`src/detector_tflm.cpp` + `src/vision_model_data.h`) — active by default.
 3. **Stub / Ultrasonic-only** (`src/detector_stub.cpp`) — if neither model is present.
 
-### Built-in TFLite Micro Model (Default — v4)
+### Built-in TFLite Micro Model (Default — v8)
 
 Included directly in [`src/vision_model_data.h`](src/vision_model_data.h):
-- **Task:** Binary image classifier (`orang` vs `not_orang` / `clear`)
-- **Architecture:** MobileNetV1 (`alpha=0.25`, truncated at `conv_pw_8_relu`), **`48×48 RGB`**, full-integer `int8` quantization (`100.4 KB`)
-- **Dataset & training recap (ID):** [`docs/dataset-recap.md`](docs/dataset-recap.md)
+- **Task:** 4-class image classifier: `orang` (*"di depan ada orang"*), `mobil` (*"awas, ada mobil"*), `motor` (*"awas, ada motor"*), `lainnya` (never announced; the ultrasonic sensor says *"awas, ada halangan"*)
+- **Architecture:** MobileNetV1 (`alpha=0.25`, truncated at `conv_pw_8_relu`), **`64×64 RGB`**, full-integer `int8` quantization (`95.7 KB`)
+- **Data:** COCO, Roboflow `vehicle-detection-ashiv` (Indonesian vehicles) and 74 real ESP32-CAM person photos
+- **Results, data sources & how it was trained (ID):** [`docs/model-report.md`](docs/model-report.md)
+
+The firmware reads the class list and input size from the model header, so a retrained model drops in without code changes. To retrain:
+
+```bash
+# cut mobil/motor crops from a Roboflow/COCO detection export
+python -I tools/dataset/prepare_vehicles.py --coco <export> --out <crops>
+# train (one folder per class) -> writes src/vision_model_data.h + docs/model-report.md
+python -I tools/train/train_classifier.py --data <dataset> --size 64
+# check on real ESP32-CAM photos (esp32*.jpg)
+python -I tools/train/eval_real.py --data <dataset>
+```
 
 On boot, the serial log prints:
-`TFLM person model ready: 48x48 int8 RGB (100 KB), arena used: ...`
+`TFLM model ready: 64x64x3 int8 (95 KB), arena used: 45204 / 262144 B, classes: orang mobil motor lainnya`
 
 ### Optional: 4-Class Edge Impulse Classifier
 
@@ -258,7 +270,7 @@ All pins and runtime settings live in [`src/config.h`](src/config.h); base hazar
 | `SENSOR_MOUNT_FORWARD` | `1` | `1` = straight forward, `0` = tilted 35–40° down |
 | `ULTRASONIC_PERIOD_MS` | `40 ms` | Ultrasonic measurement interval |
 | `OBSTACLE_DIST_M` | `2.0 m` | Progressive obstacle beep range (`900 ms` → `100 ms` at `≤ 0.3 m`) |
-| `OBSTACLE_VOICE_DIST_M` | `1.2 m` | Speak once (*"awas, ada orang/mobil/motor"* / *"awas, ada halangan"*) on approach |
+| `OBSTACLE_VOICE_DIST_M` | `1.2 m` | Speak once (*"di depan ada orang"* / *"awas, ada mobil/motor"* / *"awas, ada halangan"*) on approach |
 | `OBSTACLE_VOICE_REARM_M` | `1.6 m` | Distance required to re-arm obstacle speech |
 | Fast object (`fastSpeedMps` / `fastMaxM`) | `> 2.5 m/s` within `2.0 m` | Defined in `hazard.h` |
 | Floor band / Drop-off *(floor-tilt mode)* | `floor ± 0.25 m` / `200 ms` no echo | `DROPOFF_COOLDOWN_MS = 4000 ms` |
@@ -272,15 +284,16 @@ All pins and runtime settings live in [`src/config.h`](src/config.h); base hazar
 
 ## Performance & Limitations
 
-Measured on AI-Thinker ESP32-CAM with the built-in TinyML v4 model (`docs/dataset-recap.md`):
+Built-in TinyML v8 model on the AI-Thinker ESP32-CAM ([`docs/model-report.md`](docs/model-report.md)):
 
 | Metric | Value |
 |---|---|
-| Model size (`int8`) | `100.4 KB` (`1.17M MACs`) |
-| Inference time (`inferMs`) | `~1128 ms` |
-| PSRAM tensor arena used | `~30 KB` / `262 KB` |
-| Validation (`P(orang) ≥ 0.60`) | `94.1%` recall, `91.3%` precision, `6.7%` FPR (`235` val images) |
-| Flash / RAM (`esp32cam-debug`) | `38.5%` Flash / `21.5%` internal RAM |
+| Model size (`int8`) | `95.7 KB` (`~2.08M MACs`) |
+| Inference time (`inferMs`) | estimated `~2 s` (not yet measured on the board) |
+| PSRAM tensor arena used | `45 KB` / `262 KB` (measured) |
+| Validation accuracy | `82.3%` (`1,329` images) |
+| `P ≥ 0.60` recall / precision | `orang` `72%` / `84%`, `mobil` `77%` / `89%`, `motor` `79%` / `94%` |
+| Real ESP32-CAM person photos (held out) | `9 / 15` at `P(orang) ≥ 0.60` |
 
 **Known limitations:**
 - **Lighting:** The OV2640 camera degrades in very low light or strong backlight; ultrasonic detection continues unaffected.
@@ -295,14 +308,15 @@ Measured on AI-Thinker ESP32-CAM with the built-in TinyML v4 model (`docs/datase
 lib/ts_core/         Pure C++ decision logic & telemetry JSON (no Arduino deps, host unit-tested)
 src/                 ESP32-CAM firmware:
                        main.cpp, config.h, audio (I2S1), ultrasonic (ISR-timed echo),
-                       camera, detector_tflm.cpp + vision_model_data.h (built-in TinyML v4),
+                       camera, detector_tflm.cpp + vision_model_data.h (built-in TinyML v8),
                        detector_ei.cpp (optional Edge Impulse), detector_stub.cpp,
                        vision + button, debug_web (debug build only)
 data/audio/          26 Indonesian voice clips uploaded to LittleFS
 hardware/            KiCad schematic and project files (tuntun-sahoer.kicad_sch)
 docs/                Wiring diagram (PNG/SVG), model pipeline (ID), dataset recap (ID), specs & plans
 test/                Native PlatformIO unit tests (hazard, announce, audio_policy, phrase, telemetry)
-tools/               make_voice.sh, process_voice.py, and dataset/prepare_dataset.py (+ tests)
+tools/               make_voice.sh, process_voice.py, dataset/prepare_dataset.py + prepare_vehicles.py (+ tests),
+                     train/train_classifier.py + eval_real.py (camera model training)
 tuntun-sahoer.md     Detailed hardware BOM, wiring guide, and power/upload troubleshooting
 ```
 

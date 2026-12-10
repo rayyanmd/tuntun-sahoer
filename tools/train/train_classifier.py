@@ -14,7 +14,7 @@ Data: one folder per class, e.g.
 Files whose name starts with "esp32" (or that sit in a sub-folder named esp32/) are real ESP32-CAM
 photos: they are always split into both train and validation and repeated --real-repeat times in training.
 
-The first class is index 0 in the model. The firmware maps names: orang -> "awas, ada orang",
+The first class is index 0 in the model. The firmware maps names: orang -> "di depan ada orang",
 mobil -> "awas, ada mobil", motor -> "awas, ada motor", any other name -> never announced.
 
 Setup (TensorFlow needs Python 3.9-3.12):
