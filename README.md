@@ -32,7 +32,7 @@ It combines an ultrasonic sensor (for obstacles, fast-approaching objects, and o
 
 ## Features & Architecture
 
-- **Offline edge inference:** Ships with a built-in quantized **TensorFlow Lite Micro (v8)** classifier for `orang` / `mobil` / `motor` / `lainnya` (`64×64 RGB int8`, `95.7 KB`) that works out of the box—no external model download required. Optionally supports a 4-class **Edge Impulse** classifier (`human`, `stairs_up`, `stairs_down`, `clear`).
+- **Offline edge inference:** Ships with a built-in quantized **TensorFlow Lite Micro (v9)** classifier for `orang` / `mobil` / `motor` / `lainnya` (`64×64 RGB int8`, `95.7 KB`) that works out of the box—no external model download required. Optionally supports a 4-class **Edge Impulse** classifier (`human`, `stairs_up`, `stairs_down`, `clear`).
 - **Real-time ultrasonic hazard detection:** Interrupt-timed HC-SR04 readings every `40 ms` for progressive obstacle beeps (up to `2.0 m`), fast-approaching object alarms (`> 2.5 m/s`), and optional drop-off detection.
 - **Indonesian voice feedback:** 26 pre-normalised WAV clips stored in LittleFS, played through a MAX98357 I2S amplifier.
 - **On-demand force scan:** Single push button announces what is ahead plus distance (e.g. *"di depan ada orang, satu koma dua meter"*).
@@ -186,19 +186,20 @@ The firmware automatically selects a detector at compile time in this priority o
 2. **Built-in TFLite Micro** (`src/detector_tflm.cpp` + `src/vision_model_data.h`) — active by default.
 3. **Stub / Ultrasonic-only** (`src/detector_stub.cpp`) — if neither model is present.
 
-### Built-in TFLite Micro Model (Default — v8)
+### Built-in TFLite Micro Model (Default — v9)
 
 Included directly in [`src/vision_model_data.h`](src/vision_model_data.h):
 - **Task:** 4-class image classifier: `orang` (*"di depan ada orang"*), `mobil` (*"awas, ada mobil"*), `motor` (*"awas, ada motor"*), `lainnya` (never announced; the ultrasonic sensor says *"awas, ada halangan"*)
 - **Architecture:** MobileNetV1 (`alpha=0.25`, truncated at `conv_pw_8_relu`), **`64×64 RGB`**, full-integer `int8` quantization (`95.7 KB`)
-- **Data:** COCO, Roboflow `vehicle-detection-ashiv` (Indonesian vehicles) and 74 real ESP32-CAM person photos
+- **Data:** COCO, Roboflow `vehicle-detection-ashiv` (Indonesian vehicles) and `orang-nbo9x` (people), and 74 real ESP32-CAM person photos
 - **Results, data sources & how it was trained (ID):** [`docs/model-report.md`](docs/model-report.md)
 
 The firmware reads the class list and input size from the model header, so a retrained model drops in without code changes. To retrain:
 
 ```bash
-# cut mobil/motor crops from a Roboflow/COCO detection export
+# cut mobil/motor or orang crops from a Roboflow/COCO detection export
 python -I tools/dataset/prepare_vehicles.py --coco <export> --out <crops>
+python -I tools/dataset/prepare_people.py --coco <export> --out <crops>
 # train (one folder per class) -> writes src/vision_model_data.h + docs/model-report.md
 python -I tools/train/train_classifier.py --data <dataset> --size 64
 # check on real ESP32-CAM photos (esp32*.jpg)
@@ -284,16 +285,16 @@ All pins and runtime settings live in [`src/config.h`](src/config.h); base hazar
 
 ## Performance & Limitations
 
-Built-in TinyML v8 model on the AI-Thinker ESP32-CAM ([`docs/model-report.md`](docs/model-report.md)):
+Built-in TinyML v9 model on the AI-Thinker ESP32-CAM ([`docs/model-report.md`](docs/model-report.md)):
 
 | Metric | Value |
 |---|---|
 | Model size (`int8`) | `95.7 KB` (`~2.08M MACs`) |
 | Inference time (`inferMs`) | estimated `~2 s` (not yet measured on the board) |
 | PSRAM tensor arena used | `45 KB` / `262 KB` (measured) |
-| Validation accuracy | `82.3%` (`1,329` images) |
-| `P ≥ 0.60` recall / precision | `orang` `72%` / `84%`, `mobil` `77%` / `89%`, `motor` `79%` / `94%` |
-| Real ESP32-CAM person photos (held out) | `9 / 15` at `P(orang) ≥ 0.60` |
+| Validation accuracy | `84.6%` (`1,426` images) |
+| `P ≥ 0.60` recall / precision | `orang` `79%` / `95%`, `mobil` `76%` / `91%`, `motor` `81%` / `93%` |
+| Real ESP32-CAM person photos (held out) | `12 / 15` at `P(orang) ≥ 0.60` |
 
 **Known limitations:**
 - **Lighting:** The OV2640 camera degrades in very low light or strong backlight; ultrasonic detection continues unaffected.
@@ -308,14 +309,14 @@ Built-in TinyML v8 model on the AI-Thinker ESP32-CAM ([`docs/model-report.md`](d
 lib/ts_core/         Pure C++ decision logic & telemetry JSON (no Arduino deps, host unit-tested)
 src/                 ESP32-CAM firmware:
                        main.cpp, config.h, audio (I2S1), ultrasonic (ISR-timed echo),
-                       camera, detector_tflm.cpp + vision_model_data.h (built-in TinyML v8),
+                       camera, detector_tflm.cpp + vision_model_data.h (built-in TinyML v9),
                        detector_ei.cpp (optional Edge Impulse), detector_stub.cpp,
                        vision + button, debug_web (debug build only)
 data/audio/          26 Indonesian voice clips uploaded to LittleFS
 hardware/            KiCad schematic and project files (tuntun-sahoer.kicad_sch)
 docs/                Wiring diagram (PNG/SVG), model pipeline (ID), dataset recap (ID), specs & plans
 test/                Native PlatformIO unit tests (hazard, announce, audio_policy, phrase, telemetry)
-tools/               make_voice.sh, process_voice.py, dataset/prepare_dataset.py + prepare_vehicles.py (+ tests),
+tools/               make_voice.sh, process_voice.py, dataset/prepare_dataset.py + prepare_vehicles.py + prepare_people.py (+ tests),
                      train/train_classifier.py + eval_real.py (camera model training)
 tuntun-sahoer.md     Detailed hardware BOM, wiring guide, and power/upload troubleshooting
 ```
