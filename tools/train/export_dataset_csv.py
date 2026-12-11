@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Export the training dataset as labelled CSV files for the report.
 
-Writes two files:
-  <out>/dataset.csv          one row per image: file, label, label_id, split (train/test exactly as
-                             train_classifier.py split it), data_type, source, source_url, license,
-                             width, height
+Writes:
+  <out>/dataset.csv          one row per image: gambar (image file), label, split (train/test exactly as
+                             train_classifier.py split it) -- the simple labelled CSV for the report
+  <out>/dataset_detail.csv   the same rows plus label_id, data_type, source, source_url, license, size
   <out>/dataset_summary.csv  image counts per source x label x split
+  <out>/contoh_dataset.jpg   example images per label (real ESP32-CAM photos first), for the report
 
   ~/.venvs/tstrain/bin/python -I tools/train/export_dataset_csv.py --data datasets/tuntun-dataset-v10 --out docs/dataset
 """
@@ -15,7 +16,7 @@ import csv
 import os
 import sys
 
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import train_classifier as tc  # noqa: E402
@@ -40,6 +41,43 @@ def source_of(name):
         if name.startswith(prefix):
             return info
     raise AssertionError("unreachable")
+
+
+def example_sheet(a, rows, per_class=8, cell=128):
+    """One row of example images per label; real ESP32-CAM photos first, then one per other source."""
+    import random
+    rng = random.Random(a.seed)
+    font = ImageFont.load_default(size=18)
+    small = ImageFont.load_default(size=11)
+    left, top = 110, 34
+    sheet = Image.new("RGB", (left + per_class * (cell + 6), top + len(a.classes) * (cell + 26)), "white")
+    d = ImageDraw.Draw(sheet)
+    d.text((8, 6), f"Contoh dataset ({len(rows)} gambar, {len(a.classes)} label)", fill="black", font=font)
+    for li, c in enumerate(a.classes):
+        mine = [r for r in rows if r["label"] == c]
+        real = [r for r in mine if r["data_type"] == "real_esp32cam"]
+        by_src = {}
+        for r in mine:
+            if r["data_type"] == "public_dataset":  # real photos only; synthetic walls are not shown
+                by_src.setdefault(r["source"], []).append(r)
+        pick = rng.sample(real, min(3, len(real)))
+        pools = [rng.sample(v, len(v)) for v in by_src.values()]
+        while len(pick) < per_class and any(pools):
+            for pool in pools:
+                if pool and len(pick) < per_class:
+                    pick.append(pool.pop())
+        y = top + li * (cell + 26)
+        d.text((8, y + cell // 2 - 10), c, fill="black", font=font)
+        for k, r in enumerate(pick):
+            x = left + k * (cell + 6)
+            with Image.open(os.path.join(a.data, r["file"])) as im:
+                im = im.convert("RGB")
+                s = min(im.size)
+                l, t = (im.width - s) // 2, (im.height - s) // 2
+                sheet.paste(im.crop((l, t, l + s, t + s)).resize((cell, cell)), (x, y))
+            tag = "ESP32-CAM" if r["data_type"] == "real_esp32cam" else r["source"].split(" ")[0].replace("Roboflow", "Roboflow")
+            d.text((x + 2, y + cell + 3), tag, fill="black", font=small)
+    sheet.save(os.path.join(a.out, "contoh_dataset.jpg"), quality=90)
 
 
 def main(argv=None):
@@ -67,9 +105,14 @@ def main(argv=None):
     os.makedirs(a.out, exist_ok=True)
     fields = ["file", "label", "label_id", "split", "data_type", "source", "source_url", "license", "width", "height"]
     with open(os.path.join(a.out, "dataset.csv"), "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["gambar", "label", "split"])
+        w.writerows([r["file"], r["label"], r["split"]] for r in rows)
+    with open(os.path.join(a.out, "dataset_detail.csv"), "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=fields)
         w.writeheader()
         w.writerows(rows)
+    example_sheet(a, rows)
 
     count = collections.Counter((r["data_type"], r["source"], r["license"], r["label"], r["split"]) for r in rows)
     keys = sorted({k[:3] for k in count})
