@@ -1,0 +1,9 @@
+data_type,source,license,orang_train,orang_test,mobil_train,mobil_test,motor_train,motor_test,lainnya_train,lainnya_test,total
+public_dataset,COCO 2017 train,CC BY 4.0,617,133,813,199,802,216,1021,248,4049
+public_dataset,Roboflow isabinimam/vehicle-detection-ashiv v11 (kendaraan Indonesia),CC BY 4.0,0,0,957,243,967,233,0,0,2400
+public_dataset,Roboflow object-detection-nsvxf/orang-nbo9x v2,CC BY 4.0 (sumber video tidak jelas),367,116,0,0,0,0,0,0,483
+public_dataset,Roboflow riset-image/data-test_2-6-meter v6 (trotoar Indonesia),CC BY 4.0,54,11,40,10,97,17,33,13,275
+real_esp32cam,Foto asli ESP32-CAM tim (batch 1),milik tim,13,5,0,0,0,0,0,0,18
+real_esp32cam,Foto asli ESP32-CAM tim (batch 2 dari 2 zip esp32cam-dataset),milik tim,46,10,0,0,0,0,0,0,56
+synthetic,Tembok/lantai polos sintetis (gradien + noise),buatan sendiri,0,0,0,0,0,0,94,26,120
+TOTAL,,,1097,275,1810,452,1866,466,1148,287,7401
