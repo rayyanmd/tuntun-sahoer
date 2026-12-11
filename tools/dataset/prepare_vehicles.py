@@ -49,15 +49,26 @@ CLASS_WORDS = {
     "motor": {"motorcycle", "motorcycles", "motor", "motorbike", "motorbikes", "motor-bike", "sepeda motor", "scooter",
               "motorcyclist"},
 }
+# Sidewalk objects that are neither people nor vehicles: with --lainnya they become extra
+# `lainnya` (never announced) examples, e.g. from Indonesian sidewalk datasets.
+LAINNYA_WORDS = {"tiang", "pohon", "bollard", "bangku", "tempat sampah", "plang", "pilar", "pot", "pole", "tree",
+                 "bench", "trash can", "trash bin", "sign", "pillar", "fence", "pagar", "hydrant", "pot bunga"}
+PERSON_WORDS = {"person", "people", "orang", "human", "pedestrian", "manusia"}
 RF_SUFFIX = re.compile(r"\.rf\.[0-9a-f]+$", re.IGNORECASE)
 
 
-def class_of(name):
+def class_of(name, lainnya=False):
     n = name.strip().lower().replace("_", " ")
     for cls, words in CLASS_WORDS.items():
         if n in words:
             return cls
+    if lainnya and n in LAINNYA_WORDS:
+        return "lainnya"
     return None
+
+
+def active_classes(a):
+    return CLASSES + (["lainnya"] if getattr(a, "lainnya", False) else [])
 
 
 def original_key(file_name):
@@ -74,6 +85,13 @@ def iou(a, b):
     inter = ix * iy
     union = aw * ah + bw * bh - inter
     return inter / union if union > 0 else 0.0
+
+
+def covered(a, b):
+    """Share of box a's area that lies inside box b (both [x, y, w, h])."""
+    ix = max(0.0, min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0]))
+    iy = max(0.0, min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1]))
+    return ix * iy / (a[2] * a[3]) if a[2] * a[3] > 0 else 0.0
 
 
 def border_sides(box, w, h, tol=2.0):
@@ -136,11 +154,23 @@ def find_candidates(roots, a):
                     continue
                 seen.add(key)
                 w, h = float(im["width"]), float(im["height"])
-                boxes = [(class_of(cats.get(an["category_id"], "")), [float(v) for v in an["bbox"]])
+                boxes = [(class_of(cats.get(an["category_id"], ""), a.lainnya), [float(v) for v in an["bbox"]])
                          for an in anns.get(im["id"], [])]
                 vehicles = [(c, b) for c, b in boxes if c]
+                people = [[float(v) for v in an["bbox"]] for an in anns.get(im["id"], [])
+                          if cats.get(an["category_id"], "").strip().lower() in PERSON_WORDS]
+                named = people + [b for c, b in vehicles if c != "lainnya"]
                 kept = []
                 for i, (cls, box) in enumerate(vehicles):
+                    if cls == "lainnya":
+                        rect = square_crop(box, w, h, a.pad)
+                        rect = [rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]]
+                        if any(covered(o, rect) > 0.2 for o in named):
+                            dropped("lainnya crop shows a person/vehicle")
+                            continue
+                    elif cls == "mobil" and any(covered(box, p) > 0.3 for p in people):
+                        dropped("car hidden behind a person")
+                        continue
                     if min(box[2], box[3]) < a.min_box:
                         dropped("box too small (px)")
                     elif box[3] / h < a.min_rel:
@@ -165,7 +195,7 @@ def find_candidates(roots, a):
 
 def write_crops(cands, a):
     rng = random.Random(a.seed)
-    by_cls = {c: [x for x in cands if x["cls"] == c] for c in CLASSES}
+    by_cls = {c: [x for x in cands if x["cls"] == c] for c in active_classes(a)}
     chosen = {}
     for c, items in by_cls.items():
         full = [x for x in items if not x["closeup"]]
@@ -226,7 +256,7 @@ def write_report(a, rows, cands, drop):
     lines = ["# Dataset mobil / motor", "", "| Kelas | Full crop | Close-up | Total | Kandidat tersedia |",
              "|---|---:|---:|---:|---:|"]
     warnings = []
-    for c in CLASSES:
+    for c in active_classes(a):
         full = sum(1 for r in rows if r["cls"] == c and r["kind"] == "full")
         close = sum(1 for r in rows if r["cls"] == c and r["kind"] == "closeup")
         avail = sum(1 for x in cands if x["cls"] == c)
@@ -260,6 +290,8 @@ def parse_args(argv=None):
     p.add_argument("--closeup", type=float, default=0.6, help="close-up = centre fraction of the box")
     p.add_argument("--closeup-prob", type=float, default=0.5)
     p.add_argument("--closeup-share", type=float, default=0.25, help="share of close-ups in each class")
+    p.add_argument("--lainnya", action="store_true",
+                   help="also crop sidewalk objects (tiang, pohon, bollard, bangku, ...) as `lainnya`")
     p.add_argument("--seed", type=int, default=1)
     return p.parse_args(argv)
 
@@ -268,7 +300,7 @@ def main(argv=None):
     a = parse_args(argv)
     cands, drop = find_candidates(a.coco, a)
     rows = write_crops(cands, a)
-    for c in CLASSES:
+    for c in active_classes(a):
         contact_sheet(a, c)
     print(write_report(a, rows, cands, drop))
     print(f"\nOutput: {a.out}")

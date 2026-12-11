@@ -79,5 +79,22 @@ class EndToEnd(unittest.TestCase):
             self.assertIn("box too small", report)
 
 
+@unittest.skipIf(pv is None, "Pillow not installed")
+class Lainnya(unittest.TestCase):
+    def test_sidewalk_objects_only_with_flag(self):
+        self.assertIsNone(pv.class_of("tiang"))
+        self.assertEqual(pv.class_of("tiang", lainnya=True), "lainnya")
+        self.assertEqual(pv.class_of("tempat_sampah", lainnya=True), "lainnya")
+        self.assertEqual(pv.class_of("motor", lainnya=True), "motor")
+        with tempfile.TemporaryDirectory() as tmp:
+            src, out = os.path.join(tmp, "rf", "train"), os.path.join(tmp, "out")
+            make_coco(src, [("a.jpg", 320, 240, [("pohon", [100, 20, 60, 180])]),
+                            ("b.jpg", 320, 240, [("car", [50, 40, 150, 120])])], categories=("car", "pohon"))
+            pv.main(["--coco", os.path.dirname(src), "--out", out, "--closeup-prob", "0", "--lainnya"])
+            self.assertEqual(sorted(os.listdir(os.path.join(out, "lainnya"))), ["lainnya.full_0001.jpg"])
+            self.assertEqual(sorted(os.listdir(os.path.join(out, "mobil"))), ["mobil.full_0001.jpg"])
+            self.assertTrue(os.path.isfile(os.path.join(out, "review_lainnya.jpg")))
+
+
 if __name__ == "__main__":
     unittest.main()
