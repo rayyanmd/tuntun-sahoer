@@ -13,3 +13,5 @@ extern std::atomic<uint32_t> g_loopMaxMs;    // max ultrasonic cycle over the la
 extern std::atomic<uint32_t> g_buttonMs;     // millis() of the last accepted button press, 0 = never
 extern std::atomic<uint8_t> g_objectSeen;     // ts::Label confirmed by the camera (Human/Car/Motorcycle), Clear = none
 extern std::atomic<uint32_t> g_objectSeenMs;  // millis() when g_objectSeen was last confirmed
+extern std::atomic<uint8_t> g_earlySaid;      // ts::Label the camera announced early (hybrid mode), Clear = none
+extern std::atomic<uint32_t> g_earlySaidMs;   // millis() of that early announcement

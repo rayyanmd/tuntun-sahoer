@@ -116,8 +116,15 @@ void ultrasonicTask(void*) {
           // confirms an object right after).
           ts::Label seen = (ts::Label)g_objectSeen.load();
           bool named = ts::isNamedObject(seen) && (now - g_objectSeenMs.load() < PERSON_FRESH_MS);
-          ts::Phrase p = named ? ts::announcePhrase(seen) : ts::singleClip("awas_halangan");
-          audioRequest(ts::PlayKind::ObstacleBeep, &p);
+          // Hybrid mode: if the camera already named this object moments ago, just beep (no repeat).
+          bool alreadySaid = named && (ts::Label)g_earlySaid.load() == seen &&
+                             now - g_earlySaidMs.load() < EARLY_SPEAK_DEDUP_MS;
+          if (alreadySaid) {
+            audioRequest(ts::PlayKind::ObstacleBeep);
+          } else {
+            ts::Phrase p = named ? ts::announcePhrase(seen) : ts::singleClip("awas_halangan");
+            audioRequest(ts::PlayKind::ObstacleBeep, &p);
+          }
           waitingPersonUpgrade = !named;
           obstacleSpeechMs = now;
           break;

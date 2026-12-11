@@ -43,6 +43,38 @@ bool pickForceScan(const Detection* dets, size_t n, float minConf, Detection* ou
   return found;
 }
 
+bool EarlySpeaker::update(Label best, float conf, uint32_t nowMs) {
+  if (!isNamedObject(best) || conf < cfg_.minConf) {
+    streakLabel_ = Label::Clear;
+    streak_ = 0;
+    return false;
+  }
+  if (best != streakLabel_) {
+    streakLabel_ = best;
+    streak_ = 0;
+  }
+  if (streak_ < 255) streak_++;
+  if (streak_ < cfg_.frames) return false;
+  size_t l = (size_t)best;
+  if (said_[l] && nowMs - lastMs_[l] < cfg_.labelCooldownMs) return false;
+  if (anySaid_ && nowMs - lastAnyMs_ < cfg_.globalGapMs) return false;
+  prevAnySaid_ = anySaid_;
+  prevAnyMs_ = lastAnyMs_;
+  said_[l] = true;
+  lastMs_[l] = nowMs;
+  anySaid_ = true;
+  lastAnyMs_ = nowMs;
+  return true;
+}
+
+void EarlySpeaker::cancel(Label label) {
+  size_t l = (size_t)label;
+  if (l >= kLabels) return;
+  said_[l] = false;
+  anySaid_ = prevAnySaid_;
+  lastAnyMs_ = prevAnyMs_;
+}
+
 bool Debouncer::onPress(uint32_t nowMs) {
   if (any_ && nowMs - lastMs_ < lockoutMs_) return false;
   any_ = true;

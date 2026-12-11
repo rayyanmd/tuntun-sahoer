@@ -28,6 +28,8 @@ void IRAM_ATTR onButton(void*) {
 
 void visionTask(void*) {
   ts::AnnounceFilter filter(ts::AnnounceConfig{ANNOUNCE_MIN_CONF, ANNOUNCE_FRAMES, ANNOUNCE_COOLDOWN_MS});
+  ts::EarlySpeaker early(ts::EarlySpeakConfig{EARLY_SPEAK_MIN_CONF, EARLY_SPEAK_FRAMES,
+                                              EARLY_SPEAK_LABEL_COOLDOWN_MS, EARLY_SPEAK_GAP_MS});
   ts::Debouncer debouncer(BUTTON_LOCKOUT_MS);
   ts::Detection dets[kMaxDetections];
   size_t lastN = 0;
@@ -115,6 +117,24 @@ void visionTask(void*) {
                        (streak >= ANNOUNCE_FRAMES || pBest >= ANNOUNCE_INSTANT_CONF);
       g_objectSeen.store((uint8_t)(confirmed ? streakLabel : ts::Label::Clear));
       if (confirmed) g_objectSeenMs.store(now);
+      // Hybrid mode: name a very confident orang / mobil / motor before the ultrasonic sensor sees it.
+      // Skipped while an ultrasonic warning is active, while anything is playing, and when the object
+      // is already <= OBSTACLE_VOICE_DIST_M (the ultrasonic announcement handles that case).
+      if (CAMERA_EARLY_SPEAK && kHazardCfg.forwardMode && early.update(best, pBest, now)) {
+        float d = g_distanceM.load();
+        bool nearVoice = d >= 0.0f && d <= OBSTACLE_VOICE_DIST_M;
+        ts::Hazard hz = (ts::Hazard)g_hazard.load();
+        bool warning = hz == ts::Hazard::Fast || hz == ts::Hazard::DropOff;
+        if (!nearVoice && !warning && audioNowPlaying() == ts::PlayKind::Idle) {
+          ts::Phrase p = ts::announcePhrase(best);
+          audioRequest(ts::PlayKind::CameraSpeech, &p);
+          g_earlySaid.store((uint8_t)best);
+          g_earlySaidMs.store(now);
+          Serial.printf("early announce: %s (%.2f)\n", ts::labelName(best), pBest);
+        } else {
+          early.cancel(best);
+        }
+      }
       // Keep AnnounceFilter updated only for non-forward / fallback mode when ultrasonic is absent.
       ts::Detection hit;
       bool say = filter.update(dets, lastN, now, &hit);

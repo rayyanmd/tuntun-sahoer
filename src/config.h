@@ -85,3 +85,15 @@ inline const ts::AlertConfig kAlertCfg{
 #define ANNOUNCE_COOLDOWN_MS 3500
 #define FORCE_SCAN_MIN_CONF 0.58f
 #define BUTTON_LOCKOUT_MS 400
+
+// ---- Hybrid mode: camera may speak first ----
+// 1 = the camera names an orang / mobil / motor as soon as it is very sure, before the ultrasonic
+//     sensor sees it (useful for vehicles 2-10 m away and for demos). Ultrasonic warnings still
+//     interrupt it, and the <= 1.2 m announcement is skipped if the camera already said the same thing.
+// 0 = ultrasonic-first only (the camera names objects only when something is <= 1.2 m).
+#define CAMERA_EARLY_SPEAK 1
+#define EARLY_SPEAK_MIN_CONF 0.80f      // stricter than ANNOUNCE_MIN_CONF: no distance check, so fewer false alarms
+#define EARLY_SPEAK_FRAMES 2            // consecutive inference frames (~2 s each)
+#define EARLY_SPEAK_LABEL_COOLDOWN_MS 10000  // same object name at most every 10 s
+#define EARLY_SPEAK_GAP_MS 4000         // any two early announcements at least 4 s apart
+#define EARLY_SPEAK_DEDUP_MS 6000       // skip the <= 1.2 m voice if the camera said the same name this recently

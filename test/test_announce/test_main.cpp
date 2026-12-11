@@ -80,6 +80,34 @@ void test_debounce() {
   TEST_ASSERT_FALSE(d.onPress(500));
 }
 
+void test_early_speak_needs_streak_and_conf() {
+  EarlySpeaker e(EarlySpeakConfig{0.8f, 2, 10000, 4000});
+  TEST_ASSERT_FALSE(e.update(Label::Car, 0.9f, 0));      // 1st frame
+  TEST_ASSERT_TRUE(e.update(Label::Car, 0.85f, 2000));   // 2nd frame -> speak
+  TEST_ASSERT_FALSE(e.update(Label::Car, 0.9f, 4000));   // same label in cooldown
+  TEST_ASSERT_FALSE(e.update(Label::Car, 0.79f, 6000));  // below minConf resets
+  TEST_ASSERT_FALSE(e.update(Label::Car, 0.9f, 12000));  // streak restarted
+  TEST_ASSERT_TRUE(e.update(Label::Car, 0.9f, 14000));   // cooldown over + streak 2
+}
+
+void test_early_speak_label_change_and_gap() {
+  EarlySpeaker e(EarlySpeakConfig{0.8f, 2, 10000, 4000});
+  TEST_ASSERT_FALSE(e.update(Label::Human, 0.9f, 0));
+  TEST_ASSERT_TRUE(e.update(Label::Human, 0.9f, 1000));
+  TEST_ASSERT_FALSE(e.update(Label::Motorcycle, 0.9f, 2000));  // new label restarts streak
+  TEST_ASSERT_FALSE(e.update(Label::Motorcycle, 0.9f, 3000));  // streak ok but < 4 s global gap
+  TEST_ASSERT_TRUE(e.update(Label::Motorcycle, 0.9f, 5000));
+  TEST_ASSERT_FALSE(e.update(Label::Clear, 0.99f, 6000));      // lainnya / clear never spoken
+}
+
+void test_early_speak_cancel_keeps_it_due() {
+  EarlySpeaker e(EarlySpeakConfig{0.8f, 2, 10000, 4000});
+  e.update(Label::Car, 0.9f, 0);
+  TEST_ASSERT_TRUE(e.update(Label::Car, 0.9f, 1000));
+  e.cancel(Label::Car);                                  // speaker was busy
+  TEST_ASSERT_TRUE(e.update(Label::Car, 0.9f, 2000));    // fires again on the next frame
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_needs_three_frames);
@@ -89,5 +117,8 @@ int main() {
   RUN_TEST(test_priority_stairs_down_first);
   RUN_TEST(test_force_scan_pick);
   RUN_TEST(test_debounce);
+  RUN_TEST(test_early_speak_needs_streak_and_conf);
+  RUN_TEST(test_early_speak_label_change_and_gap);
+  RUN_TEST(test_early_speak_cancel_keeps_it_due);
   return UNITY_END();
 }
