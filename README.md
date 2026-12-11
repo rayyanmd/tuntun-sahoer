@@ -32,7 +32,7 @@ It combines an ultrasonic sensor (for obstacles, fast-approaching objects, and o
 
 ## Features & Architecture
 
-- **Offline edge inference:** Ships with a built-in quantized **TensorFlow Lite Micro (v9)** classifier for `orang` / `mobil` / `motor` / `lainnya` (`64×64 RGB int8`, `95.7 KB`) that works out of the box—no external model download required. Optionally supports a 4-class **Edge Impulse** classifier (`human`, `stairs_up`, `stairs_down`, `clear`).
+- **Offline edge inference:** Ships with a built-in quantized **TensorFlow Lite Micro (v10)** classifier for `orang` / `mobil` / `motor` / `lainnya` (`64×64 RGB int8`, `95.7 KB`) that works out of the box—no external model download required. Optionally supports a 4-class **Edge Impulse** classifier (`human`, `stairs_up`, `stairs_down`, `clear`).
 - **Real-time ultrasonic hazard detection:** Interrupt-timed HC-SR04 readings every `40 ms` for progressive obstacle beeps (up to `2.0 m`), fast-approaching object alarms (`> 2.5 m/s`), and optional drop-off detection.
 - **Indonesian voice feedback:** 20 pre-normalised WAV clips stored in LittleFS, played through a MAX98357 I2S amplifier.
 - **On-demand force scan:** Single push button announces what is ahead plus distance (e.g. *"di depan ada orang, satu koma dua meter"*).
@@ -110,6 +110,17 @@ Configure the mounting mode in [`src/config.h`](src/config.h) via `SENSOR_MOUNT_
 
 Warnings always interrupt camera announcements. Obstacle beeps pause while a voice clip or button answer is playing, while fast-object and drop-off alarms still interrupt immediately.
 
+### Hybrid mode (camera may speak first)
+
+On by default (`CAMERA_EARLY_SPEAK 1` in [`src/config.h`](src/config.h)). The ultrasonic sensor stays the main trigger, but the camera may name an object **before** it is within `1.2 m` when it is very sure:
+
+- the same `orang` / `mobil` / `motor` must reach `≥ 0.80` on **2 consecutive frames** (`EARLY_SPEAK_MIN_CONF`, `EARLY_SPEAK_FRAMES`);
+- the same name is repeated at most every `10 s`, and any two early announcements are at least `4 s` apart;
+- it never speaks while something else is playing or during a fast-object / drop-off warning, and every ultrasonic sound interrupts it;
+- if the camera already said the same name within `6 s`, the `≤ 1.2 m` announcement is skipped (beeps only).
+
+Why ultrasonic stays first: it reacts every `40 ms` (the camera needs ~2 s per frame), it knows the distance (the camera can't tell a car 2 m away from one 10 m away), and it detects every physical object, including ones the camera has no class for. Set `CAMERA_EARLY_SPEAK 0` to go back to ultrasonic-first only.
+
 ---
 
 ## Quick Start (Build & Test)
@@ -185,12 +196,12 @@ The firmware automatically selects a detector at compile time in this priority o
 2. **Built-in TFLite Micro** (`src/detector_tflm.cpp` + `src/vision_model_data.h`) — active by default.
 3. **Stub / Ultrasonic-only** (`src/detector_stub.cpp`) — if neither model is present.
 
-### Built-in TFLite Micro Model (Default — v9)
+### Built-in TFLite Micro Model (Default — v10)
 
 Included directly in [`src/vision_model_data.h`](src/vision_model_data.h):
 - **Task:** 4-class image classifier: `orang` (*"di depan ada orang"*), `mobil` (*"awas, ada mobil"*), `motor` (*"awas, ada motor"*), `lainnya` (never announced; the ultrasonic sensor says *"awas, ada halangan"*)
 - **Architecture:** MobileNetV1 (`alpha=0.25`, truncated at `conv_pw_8_relu`), **`64×64 RGB`**, full-integer `int8` quantization (`95.7 KB`)
-- **Data:** COCO, Roboflow `vehicle-detection-ashiv` (Indonesian vehicles) and `orang-nbo9x` (people), and 74 real ESP32-CAM person photos
+- **Data:** COCO, Roboflow `vehicle-detection-ashiv` (Indonesian vehicles), `orang-nbo9x` (people) and `data-test_2-6-meter` (Indonesian sidewalks, pedestrian view), and 74 real ESP32-CAM person photos
 - **Results, data sources & how it was trained (ID):** [`docs/model-report.md`](docs/model-report.md)
 
 The firmware reads the class list and input size from the model header, so a retrained model drops in without code changes. To retrain:
@@ -284,16 +295,17 @@ All pins and runtime settings live in [`src/config.h`](src/config.h); base hazar
 
 ## Performance & Limitations
 
-Built-in TinyML v9 model on the AI-Thinker ESP32-CAM ([`docs/model-report.md`](docs/model-report.md)):
+Built-in TinyML v10 model on the AI-Thinker ESP32-CAM ([`docs/model-report.md`](docs/model-report.md)):
 
 | Metric | Value |
 |---|---|
 | Model size (`int8`) | `95.7 KB` (`~2.08M MACs`) |
 | Inference time (`inferMs`) | estimated `~2 s` (not yet measured on the board) |
 | PSRAM tensor arena used | `45 KB` / `262 KB` (measured) |
-| Validation accuracy | `84.6%` (`1,426` images) |
-| `P ≥ 0.60` recall / precision | `orang` `79%` / `95%`, `mobil` `76%` / `91%`, `motor` `81%` / `93%` |
-| Real ESP32-CAM person photos (held out) | `12 / 15` at `P(orang) ≥ 0.60` |
+| Validation accuracy | `85.2%` (`1,480` images) |
+| `P ≥ 0.60` recall / precision | `orang` `79%` / `94%`, `mobil` `85%` / `84%`, `motor` `78%` / `96%` |
+| `P ≥ 0.82` precision (hybrid mode) | `orang` `99%`, `mobil` `93%`, `motor` `98%` |
+| Real ESP32-CAM person photos (held out) | `13 / 15` at `P(orang) ≥ 0.60` |
 
 **Known limitations:**
 - **Lighting:** The OV2640 camera degrades in very low light or strong backlight; ultrasonic detection continues unaffected.
@@ -308,7 +320,7 @@ Built-in TinyML v9 model on the AI-Thinker ESP32-CAM ([`docs/model-report.md`](d
 lib/ts_core/         Pure C++ decision logic & telemetry JSON (no Arduino deps, host unit-tested)
 src/                 ESP32-CAM firmware:
                        main.cpp, config.h, audio (I2S1), ultrasonic (ISR-timed echo),
-                       camera, detector_tflm.cpp + vision_model_data.h (built-in TinyML v9),
+                       camera, detector_tflm.cpp + vision_model_data.h (built-in TinyML v10),
                        detector_ei.cpp (optional Edge Impulse), detector_stub.cpp,
                        vision + button, debug_web (debug build only)
 data/audio/          20 Indonesian voice clips uploaded to LittleFS
