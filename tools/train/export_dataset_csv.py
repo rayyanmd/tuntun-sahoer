@@ -7,7 +7,7 @@ Writes:
   <out>/dataset_detail.csv   the same rows plus label_id, data_type, source, source_url, license, size
   <out>/dataset_summary.csv  image counts per source x label x split
   <out>/contoh_dataset.jpg   example images per label (real ESP32-CAM photos first), for the report
-  <out>/kolase_dataset.jpg   collage: 48 random real photos per label (no synthetic images)
+  <out>/kolase_dataset_N.jpg collages, 2 labels per image, 96 random real photos per label (no synthetic)
   <out>/kolase_esp32cam.jpg  collage of every real ESP32-CAM photo
 
   ~/.venvs/tstrain/bin/python -I tools/train/export_dataset_csv.py --data datasets/tuntun-dataset-v10 --out docs/dataset
@@ -90,34 +90,40 @@ def _square(path, cell):
         return im.crop((l, t, l + s, t + s)).resize((cell, cell))
 
 
-def collage(a, rows, per_class=48, cols=16, cell=96):
+def collage(a, rows, per_class=96, cols=16, cell=96, per_sheet=2):
+    """kolase_dataset_N.jpg: `per_sheet` labels per image, `per_class` random real photos per label."""
     import random
     rng = random.Random(a.seed)
     font = ImageFont.load_default(size=20)
     band, gap = 30, 2
     class_rows = (per_class + cols - 1) // cols
-    width = cols * (cell + gap) + gap
-    height = 44 + len(a.classes) * (band + class_rows * (cell + gap))
-    sheet = Image.new("RGB", (width, height), "white")
-    d = ImageDraw.Draw(sheet)
-    d.text((8, 10), f"Kolase dataset kamera Tuntun Sahoer - {len(rows)} gambar, label: {', '.join(a.classes)}",
-           fill="black", font=font)
-    y = 44
-    for c in a.classes:
-        mine = [r for r in rows if r["label"] == c and r["data_type"] != "synthetic"]
-        real = [r for r in mine if r["data_type"] == "real_esp32cam"]
-        other = [r for r in mine if r["data_type"] != "real_esp32cam"]
-        pick = rng.sample(real, min(len(real), per_class // 4)) + rng.sample(other, min(len(other), per_class))
-        pick = pick[:per_class]
-        rng.shuffle(pick)
-        n = sum(1 for r in rows if r["label"] == c)
-        d.text((8, y + 4), f"{c}  ({n} gambar)", fill="black", font=font)
-        y += band
-        for k, r in enumerate(pick):
-            sheet.paste(_square(os.path.join(a.data, r["file"]), cell),
-                        (gap + (k % cols) * (cell + gap), y + (k // cols) * (cell + gap)))
-        y += class_rows * (cell + gap)
-    sheet.save(os.path.join(a.out, "kolase_dataset.jpg"), quality=85)
+    groups = [a.classes[i: i + per_sheet] for i in range(0, len(a.classes), per_sheet)]
+    for old in os.listdir(a.out):
+        if old.startswith("kolase_dataset") and old.endswith(".jpg"):
+            os.remove(os.path.join(a.out, old))
+    for gi, group in enumerate(groups, 1):
+        width = cols * (cell + gap) + gap
+        height = 44 + len(group) * (band + class_rows * (cell + gap))
+        sheet = Image.new("RGB", (width, height), "white")
+        d = ImageDraw.Draw(sheet)
+        d.text((8, 10), f"Kolase dataset kamera Tuntun Sahoer ({gi}/{len(groups)}) - label: {', '.join(group)}",
+               fill="black", font=font)
+        y = 44
+        for c in group:
+            mine = [r for r in rows if r["label"] == c and r["data_type"] != "synthetic"]
+            real = [r for r in mine if r["data_type"] == "real_esp32cam"]
+            other = [r for r in mine if r["data_type"] != "real_esp32cam"]
+            pick = rng.sample(real, min(len(real), per_class // 4)) + rng.sample(other, min(len(other), per_class))
+            pick = pick[:per_class]
+            rng.shuffle(pick)
+            n = sum(1 for r in rows if r["label"] == c)
+            d.text((8, y + 4), f"{c}  ({n} gambar, ditampilkan {len(pick)})", fill="black", font=font)
+            y += band
+            for k, r in enumerate(pick):
+                sheet.paste(_square(os.path.join(a.data, r["file"]), cell),
+                            (gap + (k % cols) * (cell + gap), y + (k // cols) * (cell + gap)))
+            y += class_rows * (cell + gap)
+        sheet.save(os.path.join(a.out, f"kolase_dataset_{gi}.jpg"), quality=85)
 
     real = [r for r in rows if r["data_type"] == "real_esp32cam"]
     if real:
