@@ -7,6 +7,8 @@ Writes:
   <out>/dataset_detail.csv   the same rows plus label_id, data_type, source, source_url, license, size
   <out>/dataset_summary.csv  image counts per source x label x split
   <out>/contoh_dataset.jpg   example images per label (real ESP32-CAM photos first), for the report
+  <out>/kolase_dataset.jpg   collage: 48 random real photos per label (no synthetic images)
+  <out>/kolase_esp32cam.jpg  collage of every real ESP32-CAM photo
 
   ~/.venvs/tstrain/bin/python -I tools/train/export_dataset_csv.py --data datasets/tuntun-dataset-v10 --out docs/dataset
 """
@@ -80,6 +82,56 @@ def example_sheet(a, rows, per_class=8, cell=128):
     sheet.save(os.path.join(a.out, "contoh_dataset.jpg"), quality=90)
 
 
+def _square(path, cell):
+    with Image.open(path) as im:
+        im = im.convert("RGB")
+        s = min(im.size)
+        l, t = (im.width - s) // 2, (im.height - s) // 2
+        return im.crop((l, t, l + s, t + s)).resize((cell, cell))
+
+
+def collage(a, rows, per_class=48, cols=16, cell=96):
+    import random
+    rng = random.Random(a.seed)
+    font = ImageFont.load_default(size=20)
+    band, gap = 30, 2
+    class_rows = (per_class + cols - 1) // cols
+    width = cols * (cell + gap) + gap
+    height = 44 + len(a.classes) * (band + class_rows * (cell + gap))
+    sheet = Image.new("RGB", (width, height), "white")
+    d = ImageDraw.Draw(sheet)
+    d.text((8, 10), f"Kolase dataset kamera Tuntun Sahoer - {len(rows)} gambar, label: {', '.join(a.classes)}",
+           fill="black", font=font)
+    y = 44
+    for c in a.classes:
+        mine = [r for r in rows if r["label"] == c and r["data_type"] != "synthetic"]
+        real = [r for r in mine if r["data_type"] == "real_esp32cam"]
+        other = [r for r in mine if r["data_type"] != "real_esp32cam"]
+        pick = rng.sample(real, min(len(real), per_class // 4)) + rng.sample(other, min(len(other), per_class))
+        pick = pick[:per_class]
+        rng.shuffle(pick)
+        n = sum(1 for r in rows if r["label"] == c)
+        d.text((8, y + 4), f"{c}  ({n} gambar)", fill="black", font=font)
+        y += band
+        for k, r in enumerate(pick):
+            sheet.paste(_square(os.path.join(a.data, r["file"]), cell),
+                        (gap + (k % cols) * (cell + gap), y + (k // cols) * (cell + gap)))
+        y += class_rows * (cell + gap)
+    sheet.save(os.path.join(a.out, "kolase_dataset.jpg"), quality=85)
+
+    real = [r for r in rows if r["data_type"] == "real_esp32cam"]
+    if real:
+        rcell, rcols = 160, 10
+        rrows = (len(real) + rcols - 1) // rcols
+        sheet = Image.new("RGB", (rcols * (rcell + gap) + gap, 44 + rrows * (rcell + gap)), "white")
+        d = ImageDraw.Draw(sheet)
+        d.text((8, 10), f"Foto asli ESP32-CAM (OV2640) - {len(real)} gambar", fill="black", font=font)
+        for k, r in enumerate(real):
+            sheet.paste(_square(os.path.join(a.data, r["file"]), rcell),
+                        (gap + (k % rcols) * (rcell + gap), 44 + (k // rcols) * (rcell + gap)))
+        sheet.save(os.path.join(a.out, "kolase_esp32cam.jpg"), quality=85)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--data", required=True)
@@ -113,6 +165,7 @@ def main(argv=None):
         w.writeheader()
         w.writerows(rows)
     example_sheet(a, rows)
+    collage(a, rows)
 
     count = collections.Counter((r["data_type"], r["source"], r["license"], r["label"], r["split"]) for r in rows)
     keys = sorted({k[:3] for k in count})
